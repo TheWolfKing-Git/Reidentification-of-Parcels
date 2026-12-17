@@ -73,9 +73,13 @@ def parcel_box_in_image(parcel, mapping):
     return cv2.boxPoints(cv2.minAreaRect(image_points)).astype(np.float64)
 
 
-def label_placement_on_parcel(label, parcel, mapping):
-    """Return the label centre as [u, v] fractions and its angle relative to the parcel."""
-    parcel_points = parcel_box_in_image(parcel, mapping)
+def label_placement_on_parcel(label, parcel, mapping, parcel_box=None):
+    """Return the label centre as [u, v] fractions and its angle relative to the parcel.
+
+    ``parcel_box`` (four image-pixel corners, e.g. the YOLO parcel OBB) replaces the fitted outline rectangle.
+    """
+    parcel_points = (parcel_box_in_image(parcel, mapping) if parcel_box is None
+                     else np.asarray(parcel_box, dtype=np.float64).reshape(4, 2))
     label_points = np.asarray(label.corners_px, dtype=np.float64).reshape(4, 2)
     return {"center_uv": position_on_parcel(parcel_points, label_points),
             "angle_deg": relative_angle(parcel_points, label_points)}

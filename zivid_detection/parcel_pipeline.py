@@ -206,6 +206,22 @@ def assign_labels(parcels: list[Parcel], labels: list[Label], mapping: PixelMapp
     return assigned, unassigned
 
 
+def yolo_parcel_boxes(parcels, detections, masks):
+    """Image corners of the YOLO parcel box overlapping each parcel most (``masks`` in cloud resolution), or None."""
+    boxes = []
+    for parcel in parcels:
+        overlaps = [int(np.count_nonzero(mask & parcel.mask)) for mask in masks]
+        boxes.append(detections[int(np.argmax(overlaps))].corners_px if overlaps and max(overlaps) > 0 else None)
+    return boxes
+
+
+def label_pose(label, parcel, mapping, parcel_box, use_yolo_boxes):
+    """Legacy placement; with ``use_yolo_boxes`` both boxes must come from YOLO, otherwise no pose."""
+    if use_yolo_boxes and (parcel_box is None or label.boundary != "yolo"):
+        return None
+    return label_placement_on_parcel(label, parcel, mapping, parcel_box)
+
+
 class FrameAnalyzer:
     """Analyses frames; ``color_correction=(speed_mm_s, camera_to_conveyor)`` recolors moving-belt clouds.
 
@@ -332,9 +348,11 @@ class FrameAnalyzer:
                 detections = self.yolo.detect(bgr, floor)
         regions = None
         region_dilation_px = (0, 0)
+        yolo_parcels = select(detections, "parcel", yolo_cfg.confidence)
+        yolo_parcel_masks = [mapping.mask_to_cloud(_fill_quad(bgr.shape, d.corners_px), xyz.shape)
+                             for d in yolo_parcels]
         if options.parcel == "yolo":
-            regions = [mapping.mask_to_cloud(_fill_quad(bgr.shape, d.corners_px), xyz.shape)
-                       for d in select(detections, "parcel", yolo_cfg.confidence)]
+            regions = yolo_parcel_masks
             region_dilation_px = (round(_YOLO_OUTLINE_DILATION_IMAGE_PX / mapping.row_stride),
                                   round(_YOLO_OUTLINE_DILATION_IMAGE_PX / mapping.col_stride))
         with self.timings.measure("parcel_extraction"):
@@ -364,17 +382,22 @@ class FrameAnalyzer:
                                     explanation="No whole parcels were available for material-colour estimation.")
 
         timestamp = frame_timestamp(frame)
+        use_yolo_boxes = options.label == "yolo"
+        parcel_boxes = (yolo_parcel_boxes(parcels, yolo_parcels, yolo_parcel_masks) if use_yolo_boxes
+                        else [None] * len(parcels))
         observations = [
             ParcelObservation(parcel, parcel_labels, timestamp,
-                              [label_placement_on_parcel(label, parcel, mapping) for label in parcel_labels],
+                              [label_pose(label, parcel, mapping, box, use_yolo_boxes) for label in parcel_labels],
                               _image_bbox(parcel.contour, mapping))
-            for parcel, parcel_labels in zip(parcels, assigned)
+            for parcel, parcel_labels, box in zip(parcels, assigned, parcel_boxes)
         ]
         if self.diagnostics is not None and self.diagnostics.wants("assembly"):
             self.diagnostics.record(
                 "assembly", "label_placement_on_parcel",
                 status="completed" if any(observation.labels for observation in observations) else "no candidates",
-                explanation="Label centre fractions in the parcel's 2D bounding box and angle relative to the parcel.",
+                explanation=("Label centre fractions and angle relative to the parcel box, from YOLO boxes only"
+                             if use_yolo_boxes else
+                             "Label centre fractions and angle relative to the parcel's fitted outline rectangle."),
                 poses={f"P{index}": observation.label_poses
                        for index, observation in enumerate(observations) if observation.labels})
         analysis = FrameAnalysis(observations, unassigned, timestamp, bgr, mapping,

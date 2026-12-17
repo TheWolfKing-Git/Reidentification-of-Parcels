@@ -22,7 +22,7 @@ from pipeline_diagnostics import DiagnosticTrace
 from yolo_detector import DetectorOptions
 from parcel_features import Parcel, ParcelConfig, background_mask, empty_belt_mismatch, extract_parcels
 from parcel_pipeline import (FrameAnalysis, FrameAnalyzer, ResultWriter, StageTimings, _init_saved_worker, assign_labels, main,
-                             material_color, parse_arguments, saved_frame_results)
+                             label_pose, material_color, parse_arguments, saved_frame_results, yolo_parcel_boxes)
 
 SAMPLE_DIR = Path(__file__).resolve().parents[2] / "data" / "zivid" / "fixtures" / "Standstill-Capture-Baseline"
 EMPTY_DIR = Path(__file__).resolve().parents[2] / "data" / "zivid" / "raw" / "Test-Captures-EmptyConveyor-RGB"
@@ -248,6 +248,23 @@ class PipelineTests(unittest.TestCase):
         assigned, unassigned = assign_labels(parcels, [on_right, on_left, on_belt], mapping, xyz.shape)
         self.assertEqual(assigned, [[on_left], [on_right]])
         self.assertEqual(unassigned, [on_belt])
+
+    def test_yolo_placement_uses_both_yolo_boxes_or_stores_no_pose(self):
+        parcel = SimpleNamespace(mask=np.zeros((50, 50), bool), contour=np.array([[[0, 0]], [[9, 0]], [[9, 9]], [[0, 9]]]))
+        parcel.mask[10:30, 10:40] = True
+        far, near = np.zeros((50, 50), bool), np.zeros((50, 50), bool)
+        far[0:5, 0:5], near[12:28, 5:45] = True, True
+        box = np.array([[5, 12], [45, 12], [45, 28], [5, 28]], np.float32)
+        detections = [SimpleNamespace(corners_px=None), SimpleNamespace(corners_px=box)]
+        self.assertIs(yolo_parcel_boxes([parcel], detections, [far, near])[0], box)
+        self.assertEqual(yolo_parcel_boxes([parcel], detections, [far]), [None])
+
+        yolo_label = SimpleNamespace(boundary="yolo", corners_px=np.array([[15, 18], [25, 18], [25, 22], [15, 22]], float))
+        pose = label_pose(yolo_label, parcel, PixelMapping(), box, True)
+        np.testing.assert_allclose(pose["center_uv"], [0.375, 0.5])  # fractions of the YOLO box, not the contour
+        self.assertIsNone(label_pose(yolo_label, parcel, PixelMapping(), None, True))
+        self.assertIsNone(label_pose(SimpleNamespace(boundary="barcode_only", corners_px=yolo_label.corners_px),
+                                     parcel, PixelMapping(), box, True))
 
     def test_capture_loop_hands_each_open_frame_to_the_analysis_hook(self):
         camera = MagicMock()

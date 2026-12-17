@@ -115,9 +115,11 @@ def _steps(parcel: ParcelConfig, compare: CompareConfig, detectors=None):
         ], "Reported per label; not used for matching."),
         ("Label pose on parcel", ["labels[].on_parcel"], "features/label_placement.py", [
             "Ported from legacy label_placement and label_orientation, in 2D image pixels.",
-            "The parcel outline is mapped to image pixels; its minimum-area rectangle stands in for the YOLO parcel OBB.",
-            "center_uv is the mean of the label's image corners as fractions of the rectangle's long and short sides.",
-            "angle_deg is the label's longest edge minus the rectangle's longest edge, folded to [-90, 90).",
+            "With --label yolo both boxes are YOLO OBBs (parcel: the YOLO box overlapping it most); a label or "
+            "parcel without a YOLO box gets no pose.",
+            "Otherwise the parcel outline's minimum-area rectangle in image pixels stands in for the parcel OBB.",
+            "center_uv is the mean of the label's image corners as fractions of the parcel box's long and short sides.",
+            "angle_deg is the label's longest edge minus the parcel box's longest edge, folded to [-90, 90).",
             "180 deg turns rotate the fractions around [0.5, 0.5]; 90 deg turns are also tried for square parcels.",
         ], f"Label scores 'position' (weight {lw['position']}, Euclidean fraction distance / sqrt(2), tolerance "
            f"{compare.label_position_tolerance}) and "
