@@ -36,14 +36,30 @@ def _parcel_coordinates(pixel_points, frame):
     return (pixel_points @ axes - origin_on_axes) / side_lengths
 
 
+def _to_cloud_pixels(points_image, mapping):
+    points = np.asarray(points_image, dtype=np.float64)
+    return np.stack([(points[..., 0] - mapping.col_offset) / mapping.col_stride,
+                     (points[..., 1] - mapping.row_offset) / mapping.row_stride], axis=-1)
+
+
+def _angle_2d(label, frame, mapping):
+    """Label long edge relative to the parcel's long axis in the 2D cloud grid, folded to [-90, 90)."""
+    corners = getattr(label, "corners_px", None)
+    if corners is None:
+        return None
+    corners = _to_cloud_pixels(np.asarray(corners).reshape(4, 2), mapping)
+    edge = corners[1] - corners[0]  # corners are ordered so p0->p1 is the long side
+    u_axis, v_axis = frame[0].T
+    angle = float(np.degrees(np.arctan2(edge @ v_axis, edge @ u_axis)))
+    return round((angle + 90.0) % 180.0 - 90.0, 1)
+
+
 def label_placement_on_parcel(label, parcel, mapping):
-    """Return the label centre as [u, v] fractions and its angle relative to the parcel."""
+    """Return the label centre as [u, v] fractions and its 2D angle relative to the parcel."""
     parcel_box = cv2.boxPoints(cv2.minAreaRect(parcel.contour)).astype(np.float64)
     frame = _parcel_frame(parcel_box)
-    center_image = np.asarray(label.center_px, dtype=np.float64)
-    center_cloud = np.array([
-        (center_image[0] - mapping.col_offset) / mapping.col_stride,
-        (center_image[1] - mapping.row_offset) / mapping.row_stride,
-    ])
-    center_uv = _parcel_coordinates(center_cloud, frame).tolist()
-    return {"center_uv": center_uv, "angle_deg": label_angle_on_parcel(label, parcel)}
+    center_uv = _parcel_coordinates(_to_cloud_pixels(label.center_px, mapping), frame).tolist()
+    angle = _angle_2d(label, frame, mapping)
+    if angle is None:
+        angle = label_angle_on_parcel(label, parcel)  # 3D conveyor-relative fallback
+    return {"center_uv": center_uv, "angle_deg": angle}

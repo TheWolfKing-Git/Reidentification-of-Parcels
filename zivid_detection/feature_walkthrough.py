@@ -112,11 +112,12 @@ def _steps(parcel: ParcelConfig, compare: CompareConfig, detectors=None):
            "the label pose origin."),
         ("Label orientation", ["labels[].orientation_deg"], "features/label_orientation_3d.py", [
             "Label long axis mapped to 3D and expressed in conveyor XY, folded to [-90, 90).",
-        ], "Feeds the label pose angle."),
+        ], "Fallback for the label pose angle when a label has no corners."),
         ("Label pose on parcel", ["labels[].on_parcel"], "features/label_placement.py", [
             "The label centre is mapped from image pixels to the point-cloud grid and stored as center_uv fractions "
             "of the parcel's 2D minimum-area rectangle.",
-            "angle_deg remains label orientation minus parcel orientation in conveyor XY, folded to [-90, 90).",
+            "angle_deg is the label's long edge relative to that rectangle's long axis in the 2D grid, folded to "
+            "[-90, 90); the 3D conveyor-XY difference is only a fallback for labels without corners.",
             "180 deg turns rotate the fractions around [0.5, 0.5]; 90 deg turns are also tried for square parcels.",
         ], f"Label scores 'position' (weight {lw['position']}, Euclidean fraction distance / sqrt(2), tolerance "
            f"{compare.label_position_tolerance}) and "
