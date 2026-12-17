@@ -418,11 +418,11 @@ boxes with the Zivid API on the frozen test split. It does not change the live p
 
 - **Label → parcel:** each label mask is mapped to the point-cloud grid; the parcel with the largest overlap gets it.
   Labels with no overlap are stored as `unassigned_labels`.
-- **Label pose on the parcel** (`label_placement_on_parcel`): the label centre is mapped from image pixels to the
-  point-cloud grid and stored as `center_uv` fractions of the parcel's 2D minimum-area rectangle. `angle_deg` is the
-  label's long edge (image corners mapped to the point-cloud grid) relative to that rectangle's long axis, folded to
-  [-90, 90); the 3D conveyor-XY difference is used only when a label has no corners. During comparison the fractions
-  rotate about `[0.5, 0.5]`.
+- **Label pose on the parcel** (`label_placement_on_parcel`, ported from legacy `label_placement` and
+  `label_orientation`): the parcel outline is mapped to image pixels and its minimum-area rectangle stands in for the
+  legacy YOLO parcel OBB. `center_uv` is the mean of the label's image corners as fractions of that rectangle's long
+  and short sides. `angle_deg` is the label's longest edge minus the rectangle's longest edge in the image, folded to
+  [-90, 90) (positive = clockwise). During comparison the fractions rotate about `[0.5, 0.5]`.
   This legacy 2D placement is perspective-dependent; catalog entries without `center_uv` skip the position score.
 - **Material colour** (`material_color`): the parcel's mean LAB colour without assigned label masks (dilated 5×5).
   White/grey pixels, undetected labels and glare are retained. At least 25 % of the parcel must remain after detected

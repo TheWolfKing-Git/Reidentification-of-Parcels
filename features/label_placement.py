@@ -1,17 +1,21 @@
-"""Place labels in fractions of a parcel's 2D bounding box."""
+"""Label placement and orientation on a parcel, ported from legacy label_placement and label_orientation.
+
+Both boxes are four corners in 2D image pixels, as the legacy YOLO OBBs were.
+"""
 
 import cv2
 import numpy as np
 
-from .helpers import label_angle_on_parcel
 
-
-def _parcel_frame(points):
-    """Build the parcel coordinate system from its long and short sides."""
+def parcel_frame(points):
+    """Build the parcel's coordinate system from its long and short sides."""
+    # Pair A, B, C, D with B, C, D, A to include the edge from D back to A.
     next_corners = np.concatenate((points[1:], points[:1]), axis=0)
     edges = next_corners - points
     edge_lengths = np.linalg.norm(edges, axis=1)
     longest_length = edge_lengths.max()
+
+    # Find the longest edges. Opposite edges describe the same axis.
     directions = []
     for edge, length in zip(edges, edge_lengths):
         if not np.isclose(length, longest_length, rtol=1e-6):
@@ -22,9 +26,12 @@ def _parcel_frame(points):
             direction = -direction
         directions.append(direction)
 
+    # Point u to the right (down if vertical). On a square, prefer the more horizontal axis.
     u_axis = max(directions, key=lambda axis: (round(float(axis[0]), 8), round(float(axis[1]), 8)))
+    # Turning the u direction 90 degrees gives the short side direction.
     v_axis = np.array([-u_axis[1], u_axis[0]])
     axes = np.column_stack((u_axis, v_axis))
+
     corners_along_axes = points @ axes
     origin_on_axes = corners_along_axes.min(axis=0)
     side_lengths = corners_along_axes.max(axis=0) - origin_on_axes
@@ -32,34 +39,43 @@ def _parcel_frame(points):
 
 
 def _parcel_coordinates(pixel_points, frame):
+    """Express pixel positions as fractions of the long and short sides."""
     axes, origin_on_axes, side_lengths = frame
     return (pixel_points @ axes - origin_on_axes) / side_lengths
 
 
-def _to_cloud_pixels(points_image, mapping):
-    points = np.asarray(points_image, dtype=np.float64)
-    return np.stack([(points[..., 0] - mapping.col_offset) / mapping.col_stride,
-                     (points[..., 1] - mapping.row_offset) / mapping.row_stride], axis=-1)
+def position_on_parcel(parcel_points, object_points):
+    """Return the centre of one label as [u, v] within a parcel OBB."""
+    frame = parcel_frame(parcel_points)
+    centre_px = object_points.mean(axis=0)
+    return _parcel_coordinates(centre_px, frame).tolist()
 
 
-def _angle_2d(label, frame, mapping):
-    """Label long edge relative to the parcel's long axis in the 2D cloud grid, folded to [-90, 90)."""
-    corners = getattr(label, "corners_px", None)
-    if corners is None:
-        return None
-    corners = _to_cloud_pixels(np.asarray(corners).reshape(4, 2), mapping)
-    edge = corners[1] - corners[0]  # corners are ordered so p0->p1 is the long side
-    u_axis, v_axis = frame[0].T
-    angle = float(np.degrees(np.arctan2(edge @ v_axis, edge @ u_axis)))
-    return round((angle + 90.0) % 180.0 - 90.0, 1)
+def long_axis(points):
+    """Angle of the longest OBB edge in image coordinates (degrees)."""
+    next_corners = np.concatenate((points[1:], points[:1]), axis=0)
+    edges = next_corners - points
+    dx, dy = edges[np.linalg.norm(edges, axis=1).argmax()]
+    return np.degrees(np.arctan2(dy, dx))
+
+
+def relative_angle(parcel_points, object_points):
+    """Angle from the parcel's long side to the label's long side, in [-90, 90); positive is clockwise."""
+    difference = long_axis(object_points) - long_axis(parcel_points)
+    return float((difference + 90) % 180 - 90)
+
+
+def parcel_box_in_image(parcel, mapping):
+    """Parcel minimum-area rectangle in image pixels; stands in for the legacy YOLO parcel OBB."""
+    contour = parcel.contour.reshape(-1, 2).astype(np.float32)
+    image_points = np.column_stack((contour[:, 0] * mapping.col_stride + mapping.col_offset,
+                                    contour[:, 1] * mapping.row_stride + mapping.row_offset)).astype(np.float32)
+    return cv2.boxPoints(cv2.minAreaRect(image_points)).astype(np.float64)
 
 
 def label_placement_on_parcel(label, parcel, mapping):
-    """Return the label centre as [u, v] fractions and its 2D angle relative to the parcel."""
-    parcel_box = cv2.boxPoints(cv2.minAreaRect(parcel.contour)).astype(np.float64)
-    frame = _parcel_frame(parcel_box)
-    center_uv = _parcel_coordinates(_to_cloud_pixels(label.center_px, mapping), frame).tolist()
-    angle = _angle_2d(label, frame, mapping)
-    if angle is None:
-        angle = label_angle_on_parcel(label, parcel)  # 3D conveyor-relative fallback
-    return {"center_uv": center_uv, "angle_deg": angle}
+    """Return the label centre as [u, v] fractions and its angle relative to the parcel."""
+    parcel_points = parcel_box_in_image(parcel, mapping)
+    label_points = np.asarray(label.corners_px, dtype=np.float64).reshape(4, 2)
+    return {"center_uv": position_on_parcel(parcel_points, label_points),
+            "angle_deg": relative_angle(parcel_points, label_points)}
