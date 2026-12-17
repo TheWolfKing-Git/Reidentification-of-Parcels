@@ -45,8 +45,7 @@ from features.decoded_barcode import label_barcode_values
 from features.helpers import _quad_sides
 from features.label_area import measure_label_area
 from features.label_color import measure_label_color
-from features.label_orientation_3d import _quad_angle_deg, measure_label_orientation
-from features.label_print import measure_label_print
+from features.label_orientation import _quad_angle_deg
 from features.label_size import measure_label_size
 
 
@@ -396,13 +395,10 @@ class Label:
     mask: np.ndarray = field(repr=False)  # bool mask in 2D image resolution
     barcodes: list = field(default_factory=list)
     paper_lab: list | None = None  # median CIE-LAB colour of the label paper (OpenCV 8-bit scale)
-    dhash: int | None = None  # 64-bit perceptual hash of the rectified label (long side horizontal)
-    dhash_180: int | None = field(default=None, repr=False)  # same label rotated by 180 deg
     length_mm: float | None = None
     width_mm: float | None = None
     area_mm2: float | None = None
     center_xyz_mm: list | None = None
-    orientation_deg: float | None = None  # long axis in conveyor XY (or image if no plane)
     yolo_confidence: float | None = None
 
     @property
@@ -430,10 +426,7 @@ class Label:
             "width_mm": _round(self.width_mm),
             "area_mm2": _round(self.area_mm2, 0),
             "center_xyz_mm": None if self.center_xyz_mm is None else [round(v, 1) for v in self.center_xyz_mm],
-            "orientation_deg": _round(self.orientation_deg),
             "paper_lab": None if self.paper_lab is None else [round(v, 1) for v in self.paper_lab],
-            "dhash": None if self.dhash is None else f"{self.dhash:016x}",
-            "dhash_180": None if self.dhash_180 is None else f"{self.dhash_180:016x}",
         }
         if self.yolo_confidence is not None:
             record["yolo_confidence"] = round(self.yolo_confidence, 3)
@@ -583,9 +576,9 @@ class LabelDetector:
             diagnostics.record("labels", "ink_mask", image=ink,
                                explanation="Black-hat print mask used to exclude ink from paper estimates.")
         if self.label_detector == "yolo":
-            labels = self._yolo_labels(gray, paper_lab, ink, barcodes, unconfirmed, yolo_labels)
+            labels = self._yolo_labels(gray, barcodes, unconfirmed, yolo_labels)
         else:
-            labels = self._build_labels(gray, paper_lab, ink, barcodes, unconfirmed)
+            labels = self._build_labels(gray, paper_lab, barcodes, unconfirmed)
         if self.config.find_text_labels and self.label_detector == "heuristic":
             surface = None
             if xyz is not None:
@@ -604,14 +597,12 @@ class LabelDetector:
                 finite = np.all(np.isfinite(xyz), axis=2)
             with timings.measure("label_geometry") if timings is not None else nullcontext():
                 for label in labels:
-                    self._measure(label, xyz, mapping, plane, finite)
+                    self._measure(label, xyz, mapping, finite)
         elif plane is not None:
             raise ValueError("A conveyor plane needs the xyz point cloud.")
         lab = cv2.cvtColor(bgr, cv2.COLOR_BGR2LAB)
         for label in labels:
             measure_label_color(label, lab)
-            if label.orientation_deg is None:
-                label.orientation_deg = _quad_angle_deg(label.corners_px)
         return labels
 
     # ---- steps 1-2: SDK results and their rotated outlines
@@ -715,7 +706,7 @@ class LabelDetector:
                 record["guided_status"] = barcode.guided_status or "sdk_only"
         return barcodes + found, unconfirmed
 
-    def _yolo_labels(self, gray, paper_lab, ink, barcodes, unconfirmed, detections):
+    def _yolo_labels(self, gray, barcodes, unconfirmed, detections):
         """Labels from the YOLO label boxes; each code joins the box containing its centre.
 
         Decoded or YOLO codes outside every box keep a barcode + quiet-zone label (as in the heuristic mode);
@@ -732,8 +723,6 @@ class LabelDetector:
                 owner.barcodes.append(barcode)
             elif id(barcode) in confirmed:
                 labels.append(self._barcode_only_label(gray.shape, barcode))
-        for label in labels:
-            self._describe(gray, paper_lab, ink, label)
         return labels
 
     def _barcode_only_label(self, shape, barcode):
@@ -768,7 +757,7 @@ class LabelDetector:
         return "\n".join(lines)
 
     # ---- step 3: label regions
-    def _build_labels(self, gray, paper_lab, ink, barcodes, unconfirmed):
+    def _build_labels(self, gray, paper_lab, barcodes, unconfirmed):
         labels = []
         order = sorted(barcodes, key=lambda b: -np.prod(_quad_sides(b.corners_px)))
         for barcode in order:
@@ -783,8 +772,6 @@ class LabelDetector:
             owner = next((label for label in labels if _point_in_quad(barcode.center_px, label.corners_px)), None)
             if owner is not None and owner.boundary == "paper_region":
                 owner.barcodes.append(barcode)
-        for label in labels:
-            self._describe(gray, paper_lab, ink, label)
         return labels
 
     def _find_label(self, shape, paper_lab, barcode):
@@ -1093,12 +1080,9 @@ class LabelDetector:
                         owner.barcodes += other.barcodes
                         labels[:] = [label for label in labels if label is not other]
                         found[:] = [label for label in found if label is not other]
-                    self._describe(gray, paper_lab, ink, owner)
                 else:
                     found.append(Label(quad, "paper_region", mask, []))
                 break
-        for label in found:
-            self._describe(gray, paper_lab, ink, label)
         return found
 
     def _trace_text_candidate(self, gray, rect, status, explanation, **details):
@@ -1115,12 +1099,9 @@ class LabelDetector:
         diagnostics.record("labels", "text_label_candidate", image=image, status=status,
                            explanation=explanation, seed_bbox_px=[x, y, width, height], **details)
 
-    def _describe(self, gray, paper_lab, ink, label):
-        measure_label_print(label, gray)
-
 
     # ---- step 4: metric features
-    def _measure(self, label, xyz, mapping, plane, finite=None):
+    def _measure(self, label, xyz, mapping, finite=None):
         cloud_mask = mapping.mask_to_cloud(label.mask, xyz.shape)
         valid = cloud_mask & (np.all(np.isfinite(xyz), axis=2) if finite is None else finite)
         points = xyz[valid].astype(np.float64)
@@ -1159,8 +1140,6 @@ class LabelDetector:
         label.center_xyz_mm = to_xyz(corners_uv.mean(axis=0)).tolist()
         for barcode in label.barcodes:
             measure_barcode_size(barcode, to_label_plane(barcode.corners_px))
-        if plane is not None:
-            measure_label_orientation(label, corners_uv, to_xyz, plane)
         diagnostics = getattr(self, "diagnostics", None)
         if diagnostics is not None and diagnostics.wants("labels"):
             diagnostics.record("labels", "label_3d_measurement", image=label.mask,
@@ -1168,7 +1147,7 @@ class LabelDetector:
                                mapped_points=len(points),
                                homography_inliers=0 if inliers is None else int(inliers.sum()),
                                label_length_mm=label.length_mm, label_width_mm=label.width_mm,
-                               center_xyz_mm=label.center_xyz_mm, orientation_deg=label.orientation_deg)
+                               center_xyz_mm=label.center_xyz_mm)
 
 
 # --------------------------------------------------------------------------------------- helpers
@@ -1227,16 +1206,11 @@ def _edge_support(plane, edge, inward, step, threshold, weights, tolerance=2):
     return float(np.mean(best[np.isfinite(best)] >= threshold))
 
 
-def hash_distance(a: Label, b: Label):
-    """Hamming distance (0-64) between label hashes; a label seen upside down still matches."""
-    return min(bin(a.dhash ^ b.dhash).count("1"), bin(a.dhash_180 ^ b.dhash).count("1"))
-
-
 def label_similarity(a: Label, b: Label, size_tolerance_mm=10.0):
     """Heuristic similarity in [0, 1] for re-identification (weights are not yet calibrated).
 
     Decoded barcode values dominate: a shared value gives 1.0, only different values give 0.0.
-    Without values, compare label size (mm), print layout (dHash) and paper colour.
+    Without values, compare label size (mm) and paper colour.
     """
     if a.texts and b.texts:
         return 1.0 if set(a.texts) & set(b.texts) else 0.0
@@ -1244,9 +1218,6 @@ def label_similarity(a: Label, b: Label, size_tolerance_mm=10.0):
     if a.length_mm is not None and b.length_mm is not None:
         size_error = abs(a.length_mm - b.length_mm) + abs(a.width_mm - b.width_mm)
         scores.append(float(np.exp(-size_error / size_tolerance_mm)))
-        weights.append(0.4)
-    if a.dhash is not None and b.dhash is not None:
-        scores.append(max(0.0, 1.0 - hash_distance(a, b) / 32.0))
         weights.append(0.4)
     if a.paper_lab is not None and b.paper_lab is not None:
         scores.append(float(np.exp(-np.linalg.norm(np.subtract(a.paper_lab, b.paper_lab)) / 15.0)))

@@ -80,7 +80,7 @@ import numpy as np
 
 import _feature_path
 from features.decoded_barcode import parcel_barcode_values
-from features.label_placement import label_placement_on_parcel
+from features.label_placement import centre_inside, label_placement_on_parcel
 from features.parcel_color import material_color
 from features.parcel_position import _image_bbox
 from features.timestamp import frame_timestamp
@@ -215,10 +215,15 @@ def yolo_parcel_boxes(parcels, detections, masks):
     return boxes
 
 
-def label_pose(label, parcel, mapping, parcel_box, use_yolo_boxes):
-    """Legacy placement; with ``use_yolo_boxes`` both boxes must come from YOLO, otherwise no pose."""
-    if use_yolo_boxes and (parcel_box is None or label.boundary != "yolo"):
-        return None
+def label_pose(label, parcel, mapping, parcel_box, yolo_boxes=None):
+    """Legacy placement. ``yolo_boxes`` (all YOLO parcel boxes, YOLO label mode) requires both boxes from YOLO and,
+    as in legacy, the label centre inside ``parcel_box`` and no other YOLO parcel box; otherwise no pose."""
+    if yolo_boxes is not None:
+        if parcel_box is None or label.boundary != "yolo":
+            return None
+        containing = [box for box in yolo_boxes if centre_inside(box, label.corners_px)]
+        if len(containing) != 1 or containing[0] is not parcel_box:
+            return None
     return label_placement_on_parcel(label, parcel, mapping, parcel_box)
 
 
@@ -383,11 +388,12 @@ class FrameAnalyzer:
 
         timestamp = frame_timestamp(frame)
         use_yolo_boxes = options.label == "yolo"
+        yolo_boxes = [detection.corners_px for detection in yolo_parcels] if use_yolo_boxes else None
         parcel_boxes = (yolo_parcel_boxes(parcels, yolo_parcels, yolo_parcel_masks) if use_yolo_boxes
                         else [None] * len(parcels))
         observations = [
             ParcelObservation(parcel, parcel_labels, timestamp,
-                              [label_pose(label, parcel, mapping, box, use_yolo_boxes) for label in parcel_labels],
+                              [label_pose(label, parcel, mapping, box, yolo_boxes) for label in parcel_labels],
                               _image_bbox(parcel.contour, mapping))
             for parcel, parcel_labels, box in zip(parcels, assigned, parcel_boxes)
         ]
@@ -395,7 +401,8 @@ class FrameAnalyzer:
             self.diagnostics.record(
                 "assembly", "label_placement_on_parcel",
                 status="completed" if any(observation.labels for observation in observations) else "no candidates",
-                explanation=("Label centre fractions and angle relative to the parcel box, from YOLO boxes only"
+                explanation=("Label centre fractions and angle relative to the parcel box, from YOLO boxes only; "
+                             "no pose unless the label centre lies in this parcel's YOLO box alone"
                              if use_yolo_boxes else
                              "Label centre fractions and angle relative to the parcel's fitted outline rectangle."),
                 poses={f"P{index}": observation.label_poses

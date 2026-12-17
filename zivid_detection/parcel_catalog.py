@@ -99,7 +99,7 @@ class CompareConfig:
     conflicting_barcode_factor: float = 1.0
     label_boost: float = 0.5  # share of the remaining gap to 1.0 closed by a perfect label match
     identity_weights: dict = field(default_factory=lambda: {
-        "labels": 3.0,  # one-to-one label matching (size, colour, print, position, angle), same face up only
+        "labels": 3.0,  # one-to-one label matching (size, colour, position, angle), same face up only
         "barcode_values": 1.0,  # shared short (non-unique) values such as sort codes ("BG1"), if both have some
     })
     # ---- stage 2: physical features
@@ -121,16 +121,14 @@ class CompareConfig:
     square_ratio: float = 0.85  # width/length above this: the long axis may swap, so also try 90 deg turns
     # labels
     label_weights: dict = field(default_factory=lambda: {
-        "size": 1.0, "area": 1.0, "color": 1.0, "print": 1.0, "position": 1.0, "angle": 0.5, "barcode": 2.0,
+        "size": 1.0, "area": 1.0, "color": 1.0, "position": 1.0, "angle": 0.5, "barcode": 2.0,
         "barcode_size": 1.0})
     label_size_tolerance_mm: float = 8.0  # plus 5 % of the label length
     label_area_tolerance: float = 0.15  # on |log(label area ratio)|
-    barcode_size_tolerance_mm: float = 5.0  # on the length/height difference of the closest barcode
+    barcode_size_tolerance_mm: float = 5.0  # on the length/height difference of one-to-one paired barcodes
     label_color_tolerance: float = 12.0  # delta-E of the label paper
     label_position_tolerance: float = 0.0972  # 3 x 0.0324 standard deviation of normalized placement distances
-    label_angle_tolerance_deg: float = 13.0
-    print_same_bits: int = 8  # dHash distance (of 64 bits) still counted as an identical print
-    print_different_bits: int = 26  # distance from which the prints are unrelated
+    label_angle_tolerance_deg: float = 14.04  # mean 4.56 + 3 x 3.16 standard deviation of relative angles
     min_label_pair: float = 0.35  # weaker label pairs are left unmatched
 
 
@@ -147,10 +145,6 @@ def _delta_e(lab_a, lab_b):
 
 def _log_ratio(a, b):
     return abs(float(np.log(max(a, 1e-6) / max(b, 1e-6))))
-
-
-def _hamming(a_hex, b_hex):
-    return bin(int(a_hex, 16) ^ int(b_hex, 16)).count("1")
 
 
 def _codes(observation):
@@ -193,16 +187,14 @@ def label_similarity(a: dict, b: dict, quarter_turns=0, config: CompareConfig | 
         parts["area"] = _gauss(_log_ratio(a["area_mm2"], b["area_mm2"]), cfg.label_area_tolerance)
     sizes_a, sizes_b = _barcode_sizes(a), _barcode_sizes(b)
     if sizes_a and sizes_b:
-        few, many = sorted((sizes_a, sizes_b), key=len)
-        parts["barcode_size"] = float(np.mean([max(_gauss(np.hypot(*np.subtract(s, t)), cfg.barcode_size_tolerance_mm)
-                                                   for t in many) for s in few]))
+        from scipy.optimize import linear_sum_assignment
+
+        scores = np.array([[_gauss(np.hypot(*np.subtract(s, t)), cfg.barcode_size_tolerance_mm) for t in sizes_b]
+                           for s in sizes_a])
+        rows, cols = linear_sum_assignment(-scores)  # one-to-one, so the score is the same either way round
+        parts["barcode_size"] = float(scores[rows, cols].mean())
     if a.get("paper_lab") is not None and b.get("paper_lab") is not None:
         parts["color"] = _gauss(_delta_e(a["paper_lab"], b["paper_lab"]), cfg.label_color_tolerance)
-    if a.get("dhash") and b.get("dhash"):
-        distance = min(_hamming(a["dhash"], b["dhash"]),
-                       _hamming(a["dhash"], b["dhash_180"]) if b.get("dhash_180") else 64)
-        parts["print"] = float(np.clip((cfg.print_different_bits - distance)
-                                       / (cfg.print_different_bits - cfg.print_same_bits), 0.0, 1.0))
     pose_a, pose_b = a.get("on_parcel"), _rotate_pose(b.get("on_parcel"), quarter_turns)
     if pose_a is not None and pose_b is not None:
         center_a, center_b = pose_a.get("center_uv"), pose_b.get("center_uv")

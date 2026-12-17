@@ -17,8 +17,8 @@ from parcel_catalog import (CompareConfig, ParcelCatalog, clean_output_dir, comp
                             run_datasets)
 
 
-def label(along, across, angle=0.0, size=(100.0, 70.0), lab=(240.0, 128.0, 128.0), texts=(), dhash="0f0f0f0f0f0f0f0f"):
-    return {"length_mm": size[0], "width_mm": size[1], "paper_lab": list(lab), "dhash": dhash, "dhash_180": dhash,
+def label(along, across, angle=0.0, size=(100.0, 70.0), lab=(240.0, 128.0, 128.0), texts=()):
+    return {"length_mm": size[0], "width_mm": size[1], "paper_lab": list(lab),
             "texts": list(texts), "barcodes": [{"text": t} for t in texts],
             "on_parcel": {"center_uv": [0.5 + along / 400, 0.5 + across / 250], "angle_deg": angle}}
 
@@ -79,7 +79,7 @@ class CompareTest(unittest.TestCase):
     def test_labels_raise_but_never_lower_the_physical_score(self):
         a = parcel([label(80, 40)], length=400, width=250, height=60)
         same_label = parcel([label(80, 40)], length=420, width=240, height=70)
-        other_label = parcel([label(-60, 90, 45, (40, 30), (200, 120, 190), dhash="f0f0f0f0f0f0f0f0")],
+        other_label = parcel([label(-60, 90, 45, (40, 30), (200, 120, 190))],
                              length=420, width=240, height=70)
         boosted, details = compare_observations(a, same_label)
         unboosted, other = compare_observations(a, other_label)
@@ -136,7 +136,7 @@ class CompareTest(unittest.TestCase):
     def test_report_normalized_position_and_angle_tolerances(self):
         self.assertEqual(CompareConfig().label_position_tolerance, 0.0972)
         a = label(0, 0, angle=0)
-        b = label(0, 0, angle=13)
+        b = label(0, 0, angle=14.04)
         a["on_parcel"]["center_uv"] = [0.30, 0.70]
         b["on_parcel"]["center_uv"] = [0.36, 0.62]
         _, parts = label_similarity(a, b)
@@ -158,6 +158,17 @@ class CompareTest(unittest.TestCase):
         self.assertLess(parts["area"], 0.2)
         self.assertLess(other, same)
         self.assertNotIn("barcode_size", label_similarity(label(0, 0), coded((60, 20)))[1])
+
+    def test_barcode_size_pairs_one_to_one_regardless_of_order(self):
+        def coded(*lengths):
+            item = label(0, 0)
+            item["barcodes"] = [{"text": None, "length_mm": length, "height_mm": 10.0} for length in lengths]
+            return item
+
+        a, b = coded(20, 21), coded(20, 50)
+        forward, backward = label_similarity(a, b)[1]["barcode_size"], label_similarity(b, a)[1]["barcode_size"]
+        self.assertAlmostEqual(forward, backward)
+        self.assertLess(forward, 0.6)  # the 50 mm code has no counterpart; 20 mm cannot be used twice
 
 
 class CommandHelpTest(unittest.TestCase):

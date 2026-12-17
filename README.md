@@ -17,12 +17,13 @@ Each module has its own README with setup instructions, commands and tests.
 Run a module's commands from inside its folder. New modules get their own
 top-level folder and a row in the table above.
 
-Final-system offline diagnostics use Live-Flow by default (independent
-recording runs, YOLO parcels/labels and hybrid Zivid decoding). From
-`zivid_detection`, replay saved features with
-`python final_system_test.py --features ..\data\zivid\results\Final-Features\features.jsonl --mode baseline`.
+From `zivid_detection`, rebuild the Live-Flow catalog from raw captures with
+`python parcel_catalog.py --dataset Live-Flow --parcel-detector yolo --label-detector yolo --barcode-detector hybrid`.
+Final-system offline diagnostics treat recordings independently by default.
+Replay the new catalog's saved features with
+`python final_system_test.py --features ..\data\zivid\results\Results-Catalog\Live-Flow\features.jsonl --mode baseline`.
 For calibrated timestamp matching across the back-to-back Live-Flow recordings, use
-`python final_system_test.py --features ..\data\zivid\results\Final-Features\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json --join-recordings`.
+`python final_system_test.py --features ..\data\zivid\results\Results-Catalog\Live-Flow\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json --join-recordings`.
 Raw Live-Flow analysis uses 200 mm/s and the EmptyConveyor-RGB empty belt.
 Fresh reports go under ignored `data/zivid/results/Final-System/`.
 Add `--overviews` for package contact sheets or `--catalog-settings FILE` to

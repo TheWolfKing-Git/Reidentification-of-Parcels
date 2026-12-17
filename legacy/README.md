@@ -1,14 +1,15 @@
 # Legacy
 
 Features and prototypes that do not affect re-identification in `zivid_detection/parcel_catalog.py`. They are not
-run or tested, and their imports may no longer resolve. Everything was removed in the commit after `d0fb69d`; check out
-that commit to see how a feature was wired into the pipeline.
+run or tested, and their imports may no longer resolve. For the original batch of archived features, see `d0fb69d`
+to see how they were wired into the pipeline.
 
 | Item | What it measured | Where it was used |
 | --- | --- | --- |
 | `features/highest_point.py`, `zivid_detection/highest_point.py` (+ test) | Highest parcel point (5×5 median height map) | `parcel_features.py`, annotated images, a CLI |
 | `features/parcel_hsv.py` | Parcel HSV hue/saturation | `parcel_features.py`, `describe` output |
 | `features/label_height.py` | Label height above belt and tilt | `label_features.py` |
+| `features/label_orientation_3d.py` | Label long-edge angle in conveyor coordinates | Former label `orientation_deg` output; the active pipeline still reports `angle_px_deg` |
 | `features/parcel_circumference.py` | Parcel outline circumference | Parcel comparison; retained here but no longer measured or compared by the active pipeline |
 | `features/helpers.py` | `box_points`, `measure` helpers for the prototypes below | prototypes only |
 | `features/avg_color`, `avg_color_parcel`, `bounding_cube`, `squareness`, `sticker_size`, `volume`, `label_orientation`, `label_placement`, `unit_test`, `README.md` | Upstream prototype measurements | standalone, never in the pipeline |

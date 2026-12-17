@@ -29,6 +29,7 @@ Use `--help` with `parcel_catalog.py` for all options and example commands.
 
 ```
 python parcel_catalog.py --list-datasets
+python parcel_catalog.py --dataset Live-Flow --parcel-detector yolo --label-detector yolo --barcode-detector hybrid
 python parcel_catalog.py --dataset SpeedTest-01ms
 python parcel_catalog.py --dataset Standstill SpeedTest-01ms Overlap
 python parcel_catalog.py --all
@@ -170,9 +171,9 @@ It also contains `features.md`: every extracted feature with its extraction step
 uses it, followed by the values measured in this frame per parcel, label and barcode.
 For matching, `--features` must contain ordered records through the selected frame. The inspector replays those
 records into a fresh in-memory catalog; `--catalog-settings` optionally reads comparison settings from a catalog
-file, but never loads or changes that file's package state. It compares the saved target record with the new frame
-analysis before linking IDs; mismatches are reported, not linked. Missing history/settings limit historical
-fidelity and are identified in the report.
+file, but never loads or changes that file's package state. The replayed IDs refer to the saved record of the
+selected frame; the inspector only reports and does not compare that record with its own re-analysis. Missing
+history/settings limit historical fidelity and are identified in the report.
 
 The report covers saved-frame analysis and re-identification only. It does not inspect the greyscale acquisition
 trigger; those monitoring frames are not retained by the capture workflow. Run offline, not concurrently with
@@ -347,9 +348,9 @@ Live-Flow uses 200 mm/s and the EmptyConveyor-RGB empty belt from
 python final_system_test.py --dataset Live-Flow --mode baseline --max-frames 2
 python final_system_test.py --dataset Live-Flow --mode baseline
 python final_system_test.py --dataset FastSpeed-MainDataV2 --mode baseline --max-frames 2
-python final_system_test.py --features ..\data\zivid\results\Final-Features\features.jsonl --mode baseline
-python final_system_test.py --features ..\data\zivid\results\Final-Features\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json
-python final_system_test.py --features ..\data\zivid\results\Final-Features\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json --join-recordings
+python final_system_test.py --features ..\data\zivid\results\Results-Catalog\Live-Flow\features.jsonl --mode baseline
+python final_system_test.py --features ..\data\zivid\results\Results-Catalog\Live-Flow\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json
+python final_system_test.py --features ..\data\zivid\results\Results-Catalog\Live-Flow\features.jsonl --mode both --calibration ..\data\zivid\calibration\temporal.json --join-recordings
 ```
 
 Missing speed or incompatible geometry stops raw replay. The timing-disabled
@@ -367,8 +368,8 @@ per-run intervals, barcode counts, catalog sizes, ambiguities, temporal
 exclusions and latency distributions. Each `run_NN/` contains its own
 `features.jsonl`, baseline/temporal catalogs and auditable decisions.
 Catalog IDs are local to each run (one `run_01` when recordings are joined).
-`Final-Features/features.jsonl` is all `run_NN/features.jsonl` files of one
-raw Live-Flow run concatenated, so later replays skip ZDF analysis.
+`Results-Catalog/Live-Flow/features.jsonl` is written by the Live-Flow catalog
+command in section 1 and contains all recordings, so later replays skip ZDF analysis.
 For visual review, add `--overviews` to write package contact sheets under
 each run's `baseline/` or `temporal/` folder. The source PNGs beside the ZDFs
 provide the parcel crops. To tune matching, copy a generated catalog JSON

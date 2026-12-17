@@ -96,11 +96,6 @@ def _steps(parcel: ParcelConfig, compare: CompareConfig, detectors=None):
         ("Label paper colour", ["labels[].paper_lab"], "features/label_color.py", [
             "Mean LAB of all label pixels, including print.",
         ], f"Label score 'color' (weight {lw['color']}, tolerance {compare.label_color_tolerance} delta-E)."),
-        ("Label print", ["labels[].dhash", "dhash_180"], "features/label_print.py", [
-            "Rectify the label (long side horizontal, 64 px high), 9x8 difference hash -> 64 bits; also for the "
-            "label rotated 180 deg.",
-        ], f"Label score 'print' (weight {lw['print']}): identical at <= {compare.print_same_bits} bits, "
-           f"unrelated at >= {compare.print_different_bits} bits Hamming distance."),
         ("Label 3D geometry", ["labels[].length_mm", "width_mm", "area_mm2", "center_xyz_mm"],
          "label_features._measure, features/label_size.py, label_area.py", [
             "Map the label mask to the point cloud (needs >= 12 valid points); fit a plane by SVD.",
@@ -110,13 +105,14 @@ def _steps(parcel: ParcelConfig, compare: CompareConfig, detectors=None):
         ], f"Label scores 'size' (weight {lw['size']}, tolerance {compare.label_size_tolerance_mm} mm + 5 %) and "
            f"'area' (weight {lw['area']}, |log ratio| tolerance {compare.label_area_tolerance}); the centre is "
            "the label pose origin."),
-        ("Label orientation", ["labels[].orientation_deg"], "features/label_orientation_3d.py", [
-            "Label long axis mapped to 3D and expressed in conveyor XY, folded to [-90, 90).",
+        ("Label image orientation", ["labels[].angle_px_deg"], "features/label_orientation.py", [
+            "Angle of the label's long edge in image pixels, folded to [-90, 90).",
         ], "Reported per label; not used for matching."),
         ("Label pose on parcel", ["labels[].on_parcel"], "features/label_placement.py", [
             "Ported from legacy label_placement and label_orientation, in 2D image pixels.",
             "With --label yolo both boxes are YOLO OBBs (parcel: the YOLO box overlapping it most); a label or "
-            "parcel without a YOLO box gets no pose.",
+            "parcel without a YOLO box gets no pose. As in legacy, the label centre must lie inside that parcel "
+            "box and no other YOLO parcel box, otherwise no pose.",
             "Otherwise the parcel outline's minimum-area rectangle in image pixels stands in for the parcel OBB.",
             "center_uv is the mean of the label's image corners as fractions of the parcel box's long and short sides.",
             "angle_deg is the label's longest edge minus the parcel box's longest edge, folded to [-90, 90).",
@@ -129,7 +125,7 @@ def _steps(parcel: ParcelConfig, compare: CompareConfig, detectors=None):
 
 _PARCEL_FIELDS = ("timestamp", "barcodes", "image_bbox_px", "length_mm", "width_mm",
                   "max_height_mm", "volume_cm3", "orientation_deg", "center_plane_mm", "color_lab")
-_LABEL_FIELDS = ("boundary", "texts", "length_mm", "width_mm", "area_mm2", "orientation_deg", "paper_lab", "dhash",
+_LABEL_FIELDS = ("boundary", "texts", "length_mm", "width_mm", "area_mm2", "angle_px_deg", "paper_lab",
                  "on_parcel")
 _BARCODE_FIELDS = ("text", "format", "kind", "source", "geometry", "length_mm", "height_mm", "guided_status")
 

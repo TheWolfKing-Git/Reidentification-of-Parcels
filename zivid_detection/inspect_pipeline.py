@@ -83,7 +83,7 @@ def _create_report_folder(output_root, frame_path):
     raise FileExistsError(f"Could not create a unique inspection folder below {output_root}")
 
 
-def _matching_event(trace, features_path, frame_path, current_analysis, settings_path):
+def _matching_event(trace, features_path, frame_path, settings_path):
     if "matching" not in trace.workflows:
         return
     if features_path is None:
@@ -125,59 +125,13 @@ def _matching_event(trace, features_path, frame_path, current_analysis, settings
             result.append({"parcel": f"P{index}", "package": package, "confidence": confidence,
                            "reason": reason, "breakdown": sighting.breakdown})
 
-    current = [observation.to_dict() for observation in current_analysis.parcels]
-    saved = target_record.get("parcels", [])
-    matches_analysis = _same_parcel_features(current, saved)
-    status = "completed" if matches_analysis else "mismatch"
-    explanation = ("Replayed from ordered saved features in a fresh in-memory catalog; no production catalog was read "
-                   "or written." if matches_analysis else
-                   "Saved features differ from this re-analysis; package IDs are not linked to current detections.")
     image = _matching_image(result, score_evidence.get("scores", []), package_ids)
-    trace.record("matching", "catalog_replay", image=image, status=status, explanation=explanation,
+    trace.record("matching", "catalog_replay", image=image, status="completed",
+                 explanation=("Replayed from ordered saved features in a fresh in-memory catalog; no production "
+                              "catalog was read or written. IDs refer to the saved record of this frame."),
                  features_file=str(features_path), compared_frames=len(records), initial_catalog="empty",
                  config_source="defaults" if settings_path is None else str(settings_path),
-                 analysis_matches_saved_features=matches_analysis, matches=result,
-                 scores=score_evidence.get("scores", []), threshold=score_evidence.get("threshold"))
-
-
-def _same_parcel_features(current, saved):
-    if len(current) != len(saved):
-        return False
-    for actual, expected in zip(current, saved):
-        if not _same_fields(actual, expected, (
-                "bbox_px", "image_bbox_px", "length_mm", "width_mm", "max_height_mm", "volume_cm3",
-                "color_lab", "barcodes")):
-            return False
-        labels_a, labels_b = actual.get("labels", []), expected.get("labels", [])
-        if len(labels_a) != len(labels_b):
-            return False
-        for label_a, label_b in zip(labels_a, labels_b):
-            if not _same_fields(label_a, label_b, (
-                    "boundary", "texts", "corners_px", "length_mm", "width_mm", "paper_lab",
-                    "dhash", "dhash_180", "on_parcel")):
-                return False
-            barcodes_a, barcodes_b = label_a.get("barcodes", []), label_b.get("barcodes", [])
-            if len(barcodes_a) != len(barcodes_b):
-                return False
-            for barcode_a, barcode_b in zip(barcodes_a, barcodes_b):
-                if not _same_fields(barcode_a, barcode_b, (
-                        "text", "format", "kind", "geometry", "sdk_box_px", "corners_px", "guided_status")):
-                    return False
-    return True
-
-
-def _same_fields(actual, expected, fields):
-    return all(key in actual and key in expected and _same_value(actual[key], expected[key]) for key in fields)
-
-
-def _same_value(actual, expected):
-    if isinstance(actual, (list, tuple)) and isinstance(expected, (list, tuple)):
-        if len(actual) != len(expected):
-            return False
-        return all(_same_value(a, b) for a, b in zip(actual, expected))
-    if isinstance(actual, (int, float, np.number)) and isinstance(expected, (int, float, np.number)):
-        return bool(np.isclose(actual, expected, rtol=0.0, atol=0.15, equal_nan=False))
-    return actual == expected
+                 matches=result, scores=score_evidence.get("scores", []), threshold=score_evidence.get("threshold"))
 
 
 def _matching_image(matches, scores, package_ids):
@@ -236,7 +190,7 @@ def inspect(args):
                      status="completed" if analysis.parcels else "no candidates",
                      explanation=f"{len(analysis.parcels)} whole parcel(s), {len(analysis.partial_parcels)} partial "
                                  f"parcel(s), {len(analysis.unassigned_labels)} unassigned label(s).")
-        _matching_event(trace, args.features, args.input, analysis, args.catalog_settings)
+        _matching_event(trace, args.features, args.input, args.catalog_settings)
         compare = None if args.catalog_settings is None else _config_from_dict(
             json.loads(args.catalog_settings.read_text(encoding="utf-8")).get("config", {}))
         (folder / "features.md").write_text(

@@ -260,11 +260,18 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(yolo_parcel_boxes([parcel], detections, [far]), [None])
 
         yolo_label = SimpleNamespace(boundary="yolo", corners_px=np.array([[15, 18], [25, 18], [25, 22], [15, 22]], float))
-        pose = label_pose(yolo_label, parcel, PixelMapping(), box, True)
+        pose = label_pose(yolo_label, parcel, PixelMapping(), box, [box])
         np.testing.assert_allclose(pose["center_uv"], [0.375, 0.5])  # fractions of the YOLO box, not the contour
-        self.assertIsNone(label_pose(yolo_label, parcel, PixelMapping(), None, True))
+        self.assertIsNone(label_pose(yolo_label, parcel, PixelMapping(), None, [box]))
         self.assertIsNone(label_pose(SimpleNamespace(boundary="barcode_only", corners_px=yolo_label.corners_px),
-                                     parcel, PixelMapping(), box, True))
+                                     parcel, PixelMapping(), box, [box]))
+
+        # Legacy rule: the label centre must lie in the assigned parcel's YOLO box and in no other one.
+        outside = SimpleNamespace(boundary="yolo", corners_px=yolo_label.corners_px + [40, 0])
+        self.assertIsNone(label_pose(outside, parcel, PixelMapping(), box, [box]))
+        overlapping = box + [5, 0]
+        self.assertIsNone(label_pose(yolo_label, parcel, PixelMapping(), box, [box, overlapping]))
+        self.assertIsNone(label_pose(yolo_label, parcel, PixelMapping(), overlapping, [box, overlapping + [30, 0]]))
 
     def test_capture_loop_hands_each_open_frame_to_the_analysis_hook(self):
         camera = MagicMock()

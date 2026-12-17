@@ -14,7 +14,6 @@ from label_features import (
     ConveyorPlane,
     DetectorConfig,
     LabelDetector,
-    hash_distance,
     label_similarity,
 )
 from pipeline_diagnostics import DiagnosticTrace
@@ -126,7 +125,9 @@ class SyntheticLabelTests(unittest.TestCase):
         self.assertAlmostEqual(label.width_mm, 200 * PIXEL_PITCH_MM, delta=6)
         self.assertAlmostEqual(label.area_mm2, 150 * 100, delta=1500)
         self.assertAlmostEqual(BELT_PLANE.heights(label.center_xyz_mm), PARCEL_HEIGHT_MM, delta=2)
-        self.assertAlmostEqual(abs(label.orientation_deg), 6.0, delta=2)
+        record = label.to_dict()
+        self.assertAlmostEqual(abs(record["angle_px_deg"]), 6.0, delta=2)
+        self.assertNotIn("orientation_deg", record)
         barcode = label.barcodes[0]
         self.assertEqual(barcode.format, "Code128")
         self.assertEqual(barcode.geometry, "refined")
@@ -182,7 +183,7 @@ class SyntheticLabelTests(unittest.TestCase):
         self.assertEqual(barcode.geometry, "refined")
         self.assertAlmostEqual(abs(barcode.to_dict()["angle_deg"]) % 180, 30.0, delta=2)
         self.assertAlmostEqual(barcode.to_dict()["read_angle_deg"], 330.0, delta=0.1)  # SDK direction, kept in full
-        self.assertAlmostEqual(abs(labels[0].orientation_deg), 30.0, delta=2)
+        self.assertAlmostEqual(abs(labels[0].to_dict()["angle_px_deg"]), 30.0, delta=2)
         bars_length_px = barcode_bars("PKG-12345").shape[1]
         self.assertAlmostEqual(barcode.length_mm, bars_length_px * PIXEL_PITCH_MM, delta=0.15 * bars_length_px * PIXEL_PITCH_MM)
 
@@ -369,16 +370,6 @@ class YoloModeTests(unittest.TestCase):
 
 
 class SimilarityTests(unittest.TestCase):
-    def test_label_hash_matches_the_same_label_seen_upside_down(self):
-        image, _ = synthetic_scene()
-        upright = LabelDetector().detect(image, [code_observation()])[0]
-        upside_down = LabelDetector().detect(cv2.rotate(image, cv2.ROTATE_180),
-                                             [rotated_180(code_observation(), image.shape)])[0]
-        other = LabelDetector().detect(synthetic_scene(text="ZX-1")[0], [code_observation(text="ZX-1")])[0]
-        self.assertLessEqual(hash_distance(upright, upside_down), 6)
-        self.assertLessEqual(hash_distance(upside_down, upright), 6)
-        self.assertGreater(hash_distance(upright, other), hash_distance(upright, upside_down))
-
     def test_decoded_values_decide_similarity_and_size_is_used_otherwise(self):
         image, xyz = synthetic_scene()
         label = LabelDetector().detect(image, [code_observation()], xyz=xyz, plane=BELT_PLANE)[0]

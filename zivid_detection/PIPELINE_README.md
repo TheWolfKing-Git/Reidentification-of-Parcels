@@ -378,14 +378,12 @@ Labels with only text (or with an unreadable code) are found from the print inst
 
 ### 4.5 Label description and 3D measurement
 - **Paper colour:** the mean LAB of all label pixels in the original image, including print.
-- **Print fingerprint:** a 64-bit difference hash (dHash) of the label rectified to 64 px high, stored for both 0° and
-  180°, so a turned label still matches.
 - **Size in mm** (`_measure`):
   1. The label's 3D points get an SVD plane fit.
   2. A RANSAC homography maps image pixels to that plane.
   3. The label and barcode corners are mapped through it, which works even where edge points are missing.
-  - This gives the label length, width, area, 3D centre and orientation on the belt, and each barcode's length and
-    height in mm.
+  - This gives the label length, width, area and 3D centre, and each barcode's length and height in mm.
+    Label orientation is reported only in 2D as `angle_px_deg`, from the label's image corners.
 
 ### 4.6 Optional YOLO detectors ([yolo_detector.py](yolo_detector.py))
 To compare the Zivid barcode API and the heuristics above with machine learning, each stage can use the
@@ -421,7 +419,9 @@ boxes with the Zivid API on the frozen test split. It does not change the live p
 - **Label pose on the parcel** (`label_placement_on_parcel`, ported from legacy `label_placement` and
   `label_orientation`): with `--label yolo` both boxes come from YOLO, as in legacy. The parcel box is the YOLO parcel
   OBB overlapping the parcel most (in any `--parcel` mode). A label without a YOLO box (barcode-only) or a parcel
-  without an overlapping YOLO box gets no pose. Without `--label yolo`, the parcel outline is mapped to image pixels
+  without an overlapping YOLO box gets no pose. As in legacy, the label centre must also lie inside that parcel box
+  (0–1 on both axes) and inside no other YOLO parcel box; otherwise the label keeps its other features but gets no
+  pose. Without `--label yolo`, the parcel outline is mapped to image pixels
   and its minimum-area rectangle stands in for the parcel OBB, with the detected label corners.
   `center_uv` is the mean of the label's image corners as fractions of the parcel box's long
   and short sides. `angle_deg` is the label's longest edge minus the parcel box's longest edge in the image, folded to
@@ -482,11 +482,10 @@ Each feature gives a similarity `exp(−½ (difference / tolerance)²)`: 0.61 at
   | Size | 8 mm + 5 % | 1 |
   | Area | \|log(area ratio)\| 0.15 | 1 |
   | Paper colour | ΔE 12 | 1 |
-  | Print (dHash) | 8 bits = identical, 26 bits = unrelated | 1 |
   | Position on the parcel | Euclidean `center_uv` distance / √2; 0.0972 (3 × 0.0324 standard deviation) | 1 |
-  | Angle | 13° | 0.5 |
+  | Angle | 14.04° (mean 4.56° + 3 × 3.16° standard deviation) | 0.5 |
   | Shared code | — | 2 |
-  | Barcode size (sorted length/height of the closest barcode, decoded or not) | 5 mm | 1 |
+  | Barcode size (sorted length/height; barcodes paired one-to-one by Hungarian assignment, decoded or not) | 5 mm | 1 |
 
 - **Turns:** the parcel is tried turned by 0° and 180°, plus 90° and 270° if width/length > 0.85.
 - **Weak pairs:** pairs under 0.35 are dropped.
@@ -526,7 +525,8 @@ barcode-edge searches, paper-growth checks, text-label candidate checks, label g
 Each evidence item records its status and relevant values/limits; YOLO branches are recorded as selected, and
 heuristic branch evidence is present only when it ran. The matching workflow replays ordered `features.jsonl`
 records through the target frame into a fresh in-memory catalog; it does not use a saved catalog's package state.
-The report checks whether target-frame records match the re-analysis before relating replayed IDs to detections.
+The replayed IDs refer to the saved record of the target frame. The inspector only reports; it does not compare the
+saved record with its own re-analysis or affect matching.
 
 This visualisation cannot reveal internal Zivid SDK barcode-detector operations or greyscale trigger decisions
 whose monitoring frames were not saved. To avoid shared CPU/GPU/disk contention, run it offline rather than beside

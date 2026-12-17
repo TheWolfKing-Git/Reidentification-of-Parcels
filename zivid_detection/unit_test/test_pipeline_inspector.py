@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 from feature_walkthrough import feature_walkthrough
-from inspect_pipeline import DEFAULT_OUTPUT_ROOT, _matching_event, _same_parcel_features, _validate_output_root, parse_arguments
+from inspect_pipeline import DEFAULT_OUTPUT_ROOT, _matching_event, _validate_output_root, parse_arguments
 from label_features import ConveyorPlane
 from parcel_features import extract_parcels
 from parcel_pipeline import ParcelObservation
@@ -65,7 +65,7 @@ class InspectorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "must be below"):
                 _validate_output_root(temp)
 
-    def test_replay_is_ephemeral_and_marks_feature_match(self):
+    def test_replay_is_ephemeral(self):
         with TemporaryDirectory() as temp:
             root = Path(temp)
             first = root / "first.zdf"
@@ -77,28 +77,14 @@ class InspectorTests(unittest.TestCase):
             ]
             original = "".join(json.dumps(record) + "\n" for record in saved_records).encode("utf-8")
             features.write_bytes(original)
-            analysis = SimpleNamespace(parcels=[SimpleNamespace(to_dict=observation)])
             trace = DiagnosticTrace(["matching"])
 
-            _matching_event(trace, features, target, analysis, None)
+            _matching_event(trace, features, target, None)
 
             event = next(event for event in trace.events if event["stage"] == "catalog_replay")
             self.assertEqual(event["status"], "completed")
-            self.assertTrue(event["details"]["analysis_matches_saved_features"])
             self.assertEqual(event["details"]["matches"][0]["package"], "PKG-001")
             self.assertEqual(features.read_bytes(), original)
-
-    def test_saved_and_reanalysed_features_are_not_linked_when_they_differ(self):
-        current = [observation()]
-        saved = [dict(observation(), length_mm=410.0)]
-        self.assertFalse(_same_parcel_features(current, saved))
-        self.assertTrue(_same_parcel_features(current, [observation()]))
-        current[0]["labels"] = [{"boundary": "paper_region", "texts": ["PKG"], "corners_px": [[0, 0]],
-                                 "length_mm": 10.0, "width_mm": 8.0, "paper_lab": [230, 128, 128],
-                                 "dhash": "1", "dhash_180": "1",
-                                 "on_parcel": {"center_uv": [0.5, 0.5], "angle_deg": 0.0}}]
-        self.assertFalse(_same_parcel_features(current, [dict(observation(), labels=[
-            {**current[0]["labels"][0], "corners_px": [[1, 0]]}])]))
 
     def test_inspector_reconstructs_temporal_settings_without_loading_catalog_state(self):
         with TemporaryDirectory() as temp:
@@ -116,8 +102,7 @@ class InspectorTests(unittest.TestCase):
                                    "parcels": [{"id": "must-not-be-loaded"}]})
             settings.write_text(original, encoding="utf-8")
             trace = DiagnosticTrace(["matching"])
-            analysis = SimpleNamespace(parcels=[SimpleNamespace(to_dict=lambda: rows[-1]["parcels"][0])])
-            _matching_event(trace, features, target, analysis, settings)
+            _matching_event(trace, features, target, settings)
             event = next(event for event in trace.events if event["stage"] == "catalog_replay")
             self.assertEqual(event["details"]["matches"][0]["package"], "PKG-002")
             self.assertEqual(settings.read_text(encoding="utf-8"), original)

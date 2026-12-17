@@ -51,6 +51,14 @@ def position_on_parcel(parcel_points, object_points):
     return _parcel_coordinates(centre_px, frame).tolist()
 
 
+def centre_inside(parcel_points, object_points, edge_tolerance=1e-8):
+    """True when the label centre lies inside the parcel OBB (legacy rule: between 0 and 1 on both axes)."""
+    parcel_points = np.asarray(parcel_points, dtype=np.float64).reshape(4, 2)
+    object_points = np.asarray(object_points, dtype=np.float64).reshape(-1, 2)
+    return all(-edge_tolerance <= value <= 1 + edge_tolerance
+               for value in position_on_parcel(parcel_points, object_points))
+
+
 def long_axis(points):
     """Angle of the longest OBB edge in image coordinates (degrees)."""
     next_corners = np.concatenate((points[1:], points[:1]), axis=0)
