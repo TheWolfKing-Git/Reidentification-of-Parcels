@@ -36,13 +36,12 @@ class YoloAdapterTests(unittest.TestCase):
 
     def test_catalog_forwards_only_non_default_detector_options(self):
         self.assertEqual(_forwarded_arguments(catalog_arguments(["--dataset", "A"])), [])
-        with patch("importlib.util.find_spec", return_value=object()):  # Ultralytics/matplotlib are optional
+        with patch("importlib.util.find_spec", return_value=object()):  # Ultralytics is optional
             forwarded = _forwarded_arguments(catalog_arguments(["--dataset", "A", "--barcode-detector", "api",
-                                                                "--label-detector", "yolo", "--yolo-device", "cpu",
-                                                                "--report-figures", "figs", "--report-every", "5"]))
+                                                                "--label-detector", "yolo", "--yolo-device", "cpu"]))
         self.assertEqual(forwarded[:2], ["--label-detector", "yolo"])
         self.assertIn("--yolo-weights", forwarded)
-        self.assertEqual(forwarded[-6:], ["--yolo-device", "cpu", "--report-figures", "figs", "--report-every", "5"])
+        self.assertEqual(forwarded[-2:], ["--yolo-device", "cpu"])
 
 
 if __name__ == "__main__":

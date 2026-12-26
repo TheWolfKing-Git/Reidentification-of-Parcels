@@ -32,7 +32,7 @@
     "FastSpeed": {
       "input": "..\\data\\zivid\\raw\\Test-Captures-FastSpeed-MainData",
       "speed_mm_s": 200,
-      "_comment": "Camera placed differently: old transform, and the V2 empty-belt capture does not fit. Record an empty belt in this placement into ../data/zivid/raw/Test-Captures-FastSpeed-EmptyConveyor using capture_sequence.py with explicit matching --settings.",
+      "_comment": "Camera placed differently: old transform, and the V2 empty-belt capture does not fit. Record an empty belt in this placement into ../data/zivid/raw/Test-Captures-FastSpeed-EmptyConveyor with matching camera settings.",
       "conveyor_transform": "configs\\ConveyorTransform.yml",
       "empty_conveyor": "..\\data\\zivid\\raw\\Test-Captures-FastSpeed-EmptyConveyor"
     },

@@ -1,4 +1,4 @@
-"""Checks for parcel segmentation/features and the capture + analysis pipeline: python -m pytest -q."""
+"""Checks for parcel segmentation/features and the saved-frame analysis pipeline: python -m pytest -q."""
 
 from contextlib import redirect_stdout
 import io
@@ -13,10 +13,8 @@ import cv2
 import numpy as np
 
 import _feature_path
-from capture_sequence import capture_loop, parse_arguments as capture_arguments
 from conveyor_color import corrected_cloud_bgr, project, resample_colors, sample_bilinear
 from label_features import ConveyorPlane, PixelMapping
-from pipeline_diagnostics import DiagnosticTrace
 from yolo_detector import DetectorOptions
 from parcel_features import Parcel, ParcelConfig, background_mask, empty_belt_mismatch, extract_parcels
 from parcel_pipeline import (FrameAnalysis, FrameAnalyzer, ParcelObservation, ResultWriter, StageTimings, _init_saved_worker, assign_labels, main,
@@ -342,34 +340,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(assigned, [[on_left], [on_right]])
         self.assertEqual(unassigned, [on_belt])
 
-    def test_capture_loop_hands_each_open_frame_to_the_analysis_hook(self):
-        camera = MagicMock()
-        context = camera.capture_2d_3d.return_value
-        seen = []
-
-        def on_frame(frame, path):
-            self.assertEqual(context.__exit__.call_count, len(seen))  # the current frame is still open
-            seen.append((frame, path))
-
-        with TemporaryDirectory() as directory, redirect_stdout(io.StringIO()):
-            args = capture_arguments(["--output-dir", directory, "--count", "2"])
-            capture_loop(camera, MagicMock(), args, on_frame=on_frame)
-        self.assertEqual([frame for frame, _ in seen], [context.__enter__.return_value] * 2)
-        self.assertEqual([path.suffix for _, path in seen], [".zdf", ".zdf"])
-
-    def test_live_mode_captures_through_capture_sequence(self):
-        with TemporaryDirectory() as directory, patch("parcel_pipeline.run", return_value=0) as run, \
-                redirect_stdout(io.StringIO()):
-            empty = Path(directory) / "empty.zdf"
-            empty.touch()
-            self.assertEqual(main(["--output-dir", directory, "--ip", "172.28.60.9", "--empty-conveyor", str(empty)]),
-                             0)
-        args = run.call_args.args[0]
-        self.assertEqual((args.count, str(args.ip)), (1, "172.28.60.9"))
-        self.assertTrue(callable(run.call_args.kwargs["on_frame"]))
-
     def test_empty_conveyor_folder_uses_newest_zdf(self):
-        with TemporaryDirectory() as directory, patch("parcel_pipeline.run", return_value=0), \
+        with TemporaryDirectory() as directory, patch("zivid.Application"), patch("zivid.Frame"), \
                 patch("parcel_pipeline.ResultWriter") as writer, redirect_stdout(io.StringIO()):
             folder = Path(directory) / "Empty-Conveyor"
             folder.mkdir()
@@ -379,7 +351,8 @@ class PipelineTests(unittest.TestCase):
             import os
             os.utime(old, (1, 1))
             with patch("parcel_pipeline.make_analyzer") as make:
-                self.assertEqual(main(["--output-dir", directory, "--empty-conveyor", str(folder)]), 0)
+                self.assertEqual(main(["--input", str(new), "--output-dir", directory,
+                                       "--empty-conveyor", str(folder)]), 0)
                 writer.call_args.args[0]()
             make.assert_called_once_with(new, None, DetectorOptions())
 
@@ -469,7 +442,7 @@ class PerformanceControlsTest(unittest.TestCase):
 
         saved_images = {}
 
-        def submit(fn, path, save_image, index):
+        def submit(fn, path, save_image):
             active.add(path)
             peak.append(len(active))
             saved_images[path] = save_image

@@ -12,7 +12,6 @@ Stickers can only raise the confidence.
 
     All saved captures:  python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures1 --empty-conveyor ..\data\zivid\raw\Empty-Conveyor
     Re-use an analysis:  python parcel_catalog.py --features ..\data\zivid\results\Results\features.jsonl
-    Live capture:        python parcel_pipeline.py --count 1 --settings configs\Fast-Optimized-Defaults.yml --empty-conveyor ..\data\zivid\raw\Empty-Conveyor --catalog ..\data\zivid\results\parcel_catalog.json
 
 Outputs (in --output-dir): parcel_catalog.json (the storage), comparisons.csv (every sighting against every
 other one, per feature; skip it with --no-comparisons), catalog_overview.jpg (one row of crops per package, at
@@ -337,7 +336,7 @@ def _same_file_key(file):
 
 
 def short_name(file):
-    """Readable sighting name: capture time, plus the frame number for a capture_sequence series."""
+    """Readable sighting name: capture time, plus the frame number of a numbered capture series."""
     stem = Path(file).stem
     return stem[:22] + (f"#{int(stem[-6:])}" if stem[-6:].isdigit() and len(stem) > 30 else "")
 
@@ -692,7 +691,7 @@ class ParcelCatalog:
         return [(file, [(self.passage_packages[key], sighting) for key, sighting in sightings])
                 for file, sightings in frames]
 
-    def add_frame(self, file, observations: list[dict], diagnostics=None):
+    def add_frame(self, file, observations: list[dict]):
         """Add all parcels of one frame. Returns [(package id, confidence or None, reason)] per parcel."""
         from scipy.optimize import linear_sum_assignment
 
@@ -703,10 +702,6 @@ class ParcelCatalog:
         if _same_file_key(file) in self.files:  # re-running on the same captures must not create duplicates
             results = [(p.id, None, "already in catalog") for p in self.parcels for s in p.sightings
                        if _same_file_key(s.file) == _same_file_key(file)]
-            if diagnostics is not None and diagnostics.wants("matching"):
-                diagnostics.record("matching", "catalog_replay", status="not applicable",
-                                   explanation="This frame is already present in the in-memory replay history.",
-                                   frame=file)
             return results
         self.last_temporal_exclusions = []
         scores = np.zeros((len(observations), len(self.parcels)))
@@ -754,16 +749,6 @@ class ParcelCatalog:
                                              breakdown))
             results.append((stored.id, confidence, reason))
         self.remove_old_parcels()
-        if diagnostics is not None and diagnostics.wants("matching"):
-            diagnostics.record("matching", "score_matrix", status="completed",
-                               explanation="Scores and one-to-one assignment from the replayed in-memory catalog.",
-                               parcels=len(observations), packages=len(self.parcels),
-                               threshold=self.config.match_threshold, scores=scores,
-                               selected={f"P{index}": {"package": package, "confidence": confidence,
-                                                       "reason": reason, "breakdown":
-                                                           self.parcels[int(package.split("-")[-1]) - 1]
-                                                           .sightings[-1].breakdown}
-                                         for index, (package, confidence, reason) in enumerate(results)})
         return results
 
     @staticmethod
@@ -1040,12 +1025,10 @@ def clean_output_dir(output_dir, results_root):
 
 def _check_dataset(dataset):
     if dataset.speed_mm_s is None:
-        raise ValueError(f"Dataset {dataset.name!r} requires a measured speed_mm_s in datasets.json "
-                         "or an explicit calibrated override in final_system_test.py")
+        raise ValueError(f"Dataset {dataset.name!r} requires a measured speed_mm_s in datasets.json")
     if not dataset.input.is_dir():
         raise ValueError(f"Input folder not found: {dataset.input}")
-    record = ("record one with the same camera placement: python capture_sequence.py --count 1 --output-dir <folder>, "
-              "then set the dataset's empty_conveyor in datasets.json")
+    record = "record one with the same camera placement and set the dataset's empty_conveyor in datasets.json"
     if dataset.empty_conveyor is None:
         raise ValueError(f"Dataset {dataset.name!r} has no empty_conveyor; {record}")
     if not dataset.empty_conveyor.exists():
@@ -1074,11 +1057,8 @@ def _pipeline_arguments(inputs, output_dir, empty_conveyor, timings, workers, im
 
 
 def _forwarded_arguments(args):
-    """Detector and report-figure options that the catalog passes on to parcel_pipeline.py."""
-    extra = detector_arguments(args.detectors)
-    if args.report_figures is not None:
-        extra += ["--report-figures", str(args.report_figures), "--report-every", str(args.report_every)]
-    return extra
+    """Detector options that the catalog passes on to parcel_pipeline.py."""
+    return detector_arguments(args.detectors)
 
 
 def run_dataset(dataset, config: CompareConfig | None = None, max_age_s: float | None = None,
@@ -1237,22 +1217,11 @@ See README.md for workflows and PIPELINE_README.md for detection details.""",
                              "(default: 1, every frame); all frames are still analysed and catalogued")
     parser.add_argument("--no-comparisons", action="store_true",
                         help="Do not write comparisons.csv (every sighting pair; very large for long runs)")
-    parser.add_argument("--report-figures", type=Path, metavar="DIR",
-                        help="Passed to parcel_pipeline.py: save every pipeline step per frame in DIR (needs matplotlib)")
-    parser.add_argument("--report-every", type=int, default=1, metavar="N",
-                        help="With --report-figures: the 1st frame and then every Nth frame (default: 1, all)")
     add_detector_arguments(parser)
     args = parser.parse_args(argv)
     args.detectors = detector_options(parser, args)
-    if args.report_every < 1:
-        parser.error("--report-every must be at least 1")
-    if args.report_figures is not None:
-        import importlib.util
-
-        if importlib.util.find_spec("matplotlib") is None:
-            parser.error("--report-figures needs matplotlib: pip install -r requirements-yolo.txt")
-    if args.features and (args.detectors.uses_yolo or args.report_figures is not None):
-        parser.error("detector and --report-figures options need --input, --dataset or --all (they change analysis)")
+    if args.features and args.detectors.uses_yolo:
+        parser.error("detector options need --input, --dataset or --all (they change analysis)")
     if args.workers < 1:
         parser.error("--workers must be at least 1")
     if args.image_every < 1:
@@ -1266,6 +1235,10 @@ See README.md for workflows and PIPELINE_README.md for detection details.""",
     if args.catalog is None:
         args.catalog = args.output_dir / "parcel_catalog.json"
     return args
+
+
+def _is_label_up(name):
+    return name.casefold() in (LABEL_UP_NAME.casefold(), LABEL_UP_FOLDER.casefold())
 
 
 def _label_up_features(path):
@@ -1282,8 +1255,7 @@ def _label_up_features(path):
 
 def main(argv=None):
     args = parse_arguments(argv)
-    label_up_preset = args.manifest == DEFAULT_MANIFEST and (args.preset or "").casefold() in (
-        LABEL_UP_NAME.casefold(), LABEL_UP_FOLDER.casefold())
+    label_up_preset = args.manifest == DEFAULT_MANIFEST and _is_label_up(args.preset or "")
     preset = find_dataset(load_datasets(args.manifest), args.preset) if args.preset and not label_up_preset else None
     config = preset.compare if preset else CompareConfig()
     if args.threshold is not None:
@@ -1311,7 +1283,7 @@ def main(argv=None):
     if label_up_preset or (args.features and not args.preset and args.manifest == DEFAULT_MANIFEST
                            and args.max_age is None and all(_label_up_features(path) for path in args.features)):
         temporal = LABEL_UP_TRACKING
-        print("Label Up test 2: tracking by frame number and image centre")
+        print(f"{LABEL_UP_NAME}: tracking by frame number and image centre")
     measured = StageTimings(args.timings)
     if args.catalog.exists() and not args.reset:
         if preset or temporal:
