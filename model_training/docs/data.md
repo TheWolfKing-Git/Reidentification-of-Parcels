@@ -27,8 +27,8 @@ New datasets store portable batch identities rather than source-machine paths.
 The upstream report summaries are kept under
 `data/reports/parent-upstream-20261206/analysis_files/`. The matching original
 figures and output-bearing MATLAB Live Scripts are stored in that same ignored
-report folder. The tracked MATLAB source scripts in `rapport_analyse/` read the
-local summaries and fail clearly when they are missing.
+report folder. The local MATLAB analysis scripts read these
+summaries and fail clearly when they are missing.
 
 For report reproduction, keep each experiment's complete directory, including
 `training/args.yaml`, `training/results.csv`, `training/matlab_training_map.csv`,

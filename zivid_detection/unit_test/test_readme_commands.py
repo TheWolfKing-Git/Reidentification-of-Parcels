@@ -1,4 +1,4 @@
-"""README.md must only show commands the scripts accept: python -m pytest -q unit_test/test_readme_commands.py."""
+"""The root README.md must only show commands the scripts accept: python -m pytest -q unit_test/test_readme_commands.py."""
 
 from contextlib import redirect_stderr
 import importlib
@@ -13,15 +13,14 @@ COMMAND = re.compile(r"python ([a-z_]+)\.py\b([^`\n]*)")
 
 
 def readme_commands():
-    text = "\n".join(path.read_text(encoding="utf-8") for path in
-                     (ROOT / "README.md", ROOT.parent / "README.md"))
+    text = (ROOT.parent / "README.md").read_text(encoding="utf-8")
     return [(script, shlex.split(arguments, posix=False)) for script, arguments in COMMAND.findall(text)]
 
 
 class ReadmeCommandTest(unittest.TestCase):
     def test_every_readme_command_parses_with_the_current_script(self):
         commands = readme_commands()
-        self.assertGreater(len({script for script, _ in commands}), 4)
+        self.assertEqual({script for script, _ in commands}, {"parcel_catalog", "parcel_pipeline", "label_features"})
         for script, argv in commands:
             with self.subTest(command=f"python {script}.py {' '.join(argv)}"):
                 self.assertTrue((ROOT / f"{script}.py").is_file(), f"{script}.py does not exist")

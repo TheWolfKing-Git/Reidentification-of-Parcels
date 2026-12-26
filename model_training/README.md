@@ -141,7 +141,7 @@ models/                    Published pretrained and batch 16/24 checkpoints
 Local images, annotations and outputs live in the repository root’s `data/` folder.
 The full batch 16 and 24 runs, if supplied, belong under `data/output/obb/final/`.
 The local report data and original figures are under
-`data/reports/parent-upstream-20261206/`; the MATLAB source scripts are in
-`../rapport_analyse/`.
+`data/reports/parent-upstream-20261206/`. The MATLAB analysis scripts are kept
+locally and are not part of the hand-in.
 
 Run `python scripts/check_repository.py` to check the Git index for private assets.

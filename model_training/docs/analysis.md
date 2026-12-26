@@ -2,8 +2,8 @@
 
 ## Final results used in the report
 
-Run the output-free MATLAB scripts in `rapport_analyse/` to regenerate the
-validation plots and test metrics. Both scripts read the local report data below
+The output-free MATLAB scripts that regenerate the validation plots and test
+metrics are kept locally (not part of the hand-in). Both scripts read the local report data below
 and stop with an error if it is missing. The original figures and output-bearing
 Live Scripts are preserved locally alongside the report data, not in Git.
 

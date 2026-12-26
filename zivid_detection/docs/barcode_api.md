@@ -31,9 +31,8 @@ New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Zivid\API" | Out-Null
 Copy-Item ".\data\private\licenses\License.yml" "$env:LOCALAPPDATA\Zivid\API\License.yml"
 ```
 
-On Linux the location is `~/.config/Zivid/API/License.yml`. To check the installation, run
-`.venv\Scripts\python.exe examples\zivid\show_barcodes_from_zdf.py <capture.zdf>` from
-the root, or run licensed tests from `zivid_detection`:
+On Linux the location is `~/.config/Zivid/API/License.yml`. To check the installation, run the
+licensed tests from `zivid_detection`:
 `..\.venv\Scripts\python.exe -m pytest unit_test\test_label_features.py -k Licensed`. They are skipped when the
 recordings are missing and when no license is installed.
 

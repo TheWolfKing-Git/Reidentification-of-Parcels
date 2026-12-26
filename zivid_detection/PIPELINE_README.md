@@ -5,16 +5,16 @@ re-identifies the same package across frames.
 
 | Part | Script | Does |
 |---|---|---|
-| Capture | [capture_sequence.py](capture_sequence.py) | Records `.zdf` frames (2D colour image + 3D point cloud) |
-| Triggered capture | [continuous_catalog.py](continuous_catalog.py) | Greyscale parcel trigger, then parallel PNG/ZDF recording for offline analysis |
 | Frame analysis | [parcel_pipeline.py](parcel_pipeline.py) | Parcels, labels and barcodes per frame → `features.jsonl` |
 | Re-identification | [parcel_catalog.py](parcel_catalog.py) | Matches each parcel to a known package or adds a new one |
-| Final-system replay | [final_system_test.py](final_system_test.py) | Independent-run baseline/temporal diagnostics; no accuracy claims without identity labels |
+| Passage tracking | [passage_tracking.py](passage_tracking.py) | Follows a parcel across consecutive frames for datasets with a `temporal` block |
 
 Supporting modules: [parcel_features.py](parcel_features.py) (segmentation and measurement),
 [label_features.py](label_features.py) (labels, belt plane, 2D↔3D mapping), [barcode_scanner.py](barcode_scanner.py)
 (Zivid barcode API), [conveyor_color.py](conveyor_color.py) (moving-belt colour correction) and the optional
-[yolo_detector.py](yolo_detector.py) (trained YOLO model, section 4.6) and [report_figures.py](report_figures.py).
+[yolo_detector.py](yolo_detector.py) (trained YOLO model, section 4.6). The report's feature implementations in
+[../features](../features/) are wrapped by [report_features.py](report_features.py) and
+[report_preprocessing.py](report_preprocessing.py).
 
 ```
 .zdf frame (2D colour + 3D xyz)
@@ -30,7 +30,7 @@ features.jsonl (one line per frame) ──► 6. Catalog matching ──► parc
 
 ## Quick start
 
-All commands and options are listed in [README.md](README.md); this section is only a short example.
+All commands and options are listed in the [root README](../README.md); this section is only a short example.
 
 ```
 python parcel_catalog.py --list-datasets
@@ -44,45 +44,11 @@ Requires the Zivid SDK 2.19 Python package and a Zivid license with barcode dete
 
 ---
 
-## Continuous acquisition
+## Passage tracking (Live-Flow and Label Up Test 2)
 
-[continuous_catalog.py](continuous_catalog.py) is a capture-only entry point; the saved-dataset pipeline and its
-commands are unchanged. Commands and controls are in [README.md](README.md#5-greyscale-triggered-continuous-capture).
-
-1. Connect and wait for Enter without capturing. Enter arms greyscale Settings2D monitoring, using
-   `configs/Grey-Scale-Fast-Capture.yml` and the local empty-belt PNG by default.
-2. Convert both images to greyscale and blur with a 5x5 Gaussian kernel. A pixel counts as changed when it differs
-   by more than 20 intensity levels (0-255). Trigger when at least `--trigger-fraction` of the image (default 5%)
-   has changed in `--trigger-frames` consecutive greyscale frames (default 2), so single noisy frames or small
-   changes are ignored. The armed terminal shows the live changed share for tuning. These are not calibrated
-   3D parcel measurements. Reject dimension mismatches;
-   the camera placement, settings and lighting must match the reference.
-3. Release every greyscale frame without saving. On a trigger, immediately capture combined **2D+3D RGB** using
-   `configs/Fast-Optimized-Defaults.yml`. Await point-cloud processing before the next acquisition, preserving the shared
-   capture script's constraint. No extra RGB warm-up burst consumes the parcel after detection.
-4. Target 0.5 seconds between combined capture starts, accounting for work time. Eight saver threads write every
-   PNG/ZDF pair using the existing capture helper, each owning its frame until saving finishes. No 3D parcel
-   rejection, barcode analysis, catalog matching, annotation or overview publishing occurs here.
-5. Unfinished saves are intentionally unlimited: warn at 40, 45, 50 and each additional five, but never pause or stop
-   because of the backlog count. Completed futures are removed. Around 50 live frames may retain 12 GB of GPU memory;
-   warning-only operation can exhaust memory if saving is slower than acquisition.
-6. Enter stops combined acquisition and drains accepted saves, then waits for a fresh Enter before rearming
-   greyscale. Recording does not stop automatically between parcels. Enter during greyscale cancels arming.
-   Ctrl+C exits after draining accepted saves; an interrupted acquisition may be incomplete.
-
-Files use unique run IDs and sequence numbers. Each ZDF retains its SDK capture timestamp
-(`frame.info.time_stamp`, fractional seconds, timezone unspecified), so no companion timestamp file is necessary.
-After recording, run the usual saved-frame catalog workflow with its own 3D empty-belt reference.
-The greyscale PNG is only for triggering; it does not replace the 3D belt-plane/guard calibration.
-The runner does not control the conveyor. The 0.5-second interval, trigger reliability and 30-second sustained
-throughput require hardware validation; terminal timing/backlog summaries expose whether saving keeps up.
-
-### Optional final-system passage matching
-
-The final-system runner reuses the analyzer and catalog, but starts a fresh
-catalog per recording run and writes unique local reports. Its default detectors
-are YOLO parcels/labels with hybrid full-frame Zivid decoding plus YOLO-only
-undecoded boxes. Production defaults are unchanged. Hybrid pairs detections by
+Datasets with a `temporal` block in `datasets.json` (Live-Flow) and the Label Up Test 2 replay track each
+parcel across consecutive frames before matching. The Live-Flow run uses YOLO parcels/labels with hybrid
+full-frame Zivid decoding plus YOLO-only undecoded boxes; the other datasets keep the default detectors. Hybrid pairs detections by
 position and suppresses duplicate YOLO polygons at IoU >= 0.8; it never drops an
 SDK-only valid decode because YOLO missed it or invents a decode for a YOLO box.
 
@@ -121,11 +87,10 @@ receives the final passage decision and evidence (including the best-matching
 earlier passage), without changing input features. No maximum lap time rejects
 stopped parcels.
 
-The report's fixed timing window applies in the ordinary catalog. Final-system baseline replay disables it, and
-calibrated passage replay uses its own measured minimum lap. The latter requires measured minimum lap, maximum continuity gap,
+The report's fixed timing window applies in the ordinary catalog. Calibrated passage replay replaces it with its
+own measured minimum lap. The latter requires measured minimum lap, maximum continuity gap,
 position tolerance and signed plane velocity. Only raw analysis in this calibrated experiment writes conveyor-plane positions for replay. Live-Flow runs at 200 mm/s with
-a lap of about 185-189 s (`min_lap_s` 170). The two READMEs contain commands,
-prerequisites and the deferred labelled evaluation procedure. Catalog size,
+a lap of about 185-189 s (`min_lap_s` 170). The [root README](../README.md) contains the commands. Catalog size,
 temporal eligibility and synthetic tests cannot prove real-data identity
 correctness; overlap and missed detections may still fragment passages.
 ---
@@ -138,8 +103,7 @@ was recorded with a different camera placement, so it uses `configs/ConveyorTran
 `../data/zivid/raw/Test-Captures-FastSpeed-EmptyConveyor`. All manifest paths are relative to
 `zivid_detection/datasets.json`; configurations are tracked, recordings/results are local.
 
-**Every dataset needs an empty-belt capture** recorded with the same camera placement
-(`python capture_sequence.py --count 1 --output-dir <folder>`). A dataset without one fails before its results folder
+**Every dataset needs an empty-belt capture** recorded with the same camera placement. A dataset without one fails before its results folder
 is touched, and `--list-datasets` marks it `EMPTY BELT MISSING`. `--input` runs need `--empty-conveyor`.
 
 The transform is **only used by the colour correction** (step 2), to know which way the belt moves. The belt plane for
@@ -384,9 +348,6 @@ Guided decoding cannot read more codes than the API, because the SDK still finds
 decode calls and false positives outside the boxes, and a per-box explanation of what the API missed. A true crop-and-
 rescan (e.g. upscaled crops of `missed_by_sdk` boxes) would need an SDK that accepts image crops or a second decoder.
 
-[compare_detectors.py](compare_detectors.py) runs presets of these options on the same frames and the same belt plane
-and scores the decoded values against `expected-barcodes.json`.
-
 The separate [`zxing_decode`](../zxing_decode/README.md) evaluation compares ZXing decoding of saved batch 16 barcode
 boxes with the Zivid API on the frozen test split. It does not change the live pipeline's barcode detector or decoder.
 
@@ -405,10 +366,6 @@ boxes with the Zivid API on the frozen test split. It does not change the live p
   `unassigned_labels`, `color_correction`, and `detectors` when a YOLO option is used (methods, weights SHA-256,
   thresholds, inference time, guided counts). With `--debug`, every barcode result is printed, and candidate images
   and JSON (`*_candidates.jpg/.json`) are saved.
-- **Report figures** (`--report-figures DIR`, [report_figures.py](report_figures.py)): for selected frames, every
-  step above is drawn from the analyzer's own intermediates (no second analysis) as `NN_<step>.png` plus a captioned
-  `panel.png`/`panel.pdf`. The 3D top view projects each parcel's points onto the belt plane at 1 mm per cell,
-  turned to the camera image orientation.
 
 **Annotated image** (`*_features.jpg`):
 
@@ -456,26 +413,6 @@ those records.
 4. **Not matched:** a new package `PKG-nnn`. The reason records the best candidate and why it lost.
 5. **Already catalogued:** a frame whose file is already in the catalog is skipped, so re-running never creates
    duplicates. `--max-age` can drop packages not seen for N seconds.
-
-### Inspection-only visualisation
-
-`inspect_pipeline.py` is an explicitly invoked offline viewer for one saved ZDF. It calls the same analyzer and
-detection logic, but supplies an optional diagnostics collector and writes only to a new folder under
-`../data/zivid/inspection/`. The regular `parcel_pipeline.py` / `parcel_catalog.py` entry points do not enable
-diagnostic collection; inspection never calls their writers, dataset cleanup or camera-capture paths.
-
-The report groups actual intermediates by selected workflow: empty-belt plane and masks, height threshold and
-morphology, field-of-view classification, parcel measurement footprint, barcode outcomes, print suppression,
-barcode-edge searches, paper-growth checks, text-label candidate checks and parcel assignment.
-Each evidence item records its status and relevant values/limits; YOLO branches are recorded as selected, and
-heuristic branch evidence is present only when it ran. The matching workflow replays ordered `features.jsonl`
-records through the target frame into a fresh in-memory catalog; it does not use a saved catalog's package state.
-The report checks whether target-frame records match the re-analysis before relating replayed IDs to detections.
-
-This visualisation cannot reveal internal Zivid SDK barcode-detector operations or greyscale trigger decisions
-whose monitoring frames were not saved. To avoid shared CPU/GPU/disk contention, run it offline rather than beside
-production cataloging. See the [usage guide](README.md#43-offline-workflow-inspector-separate-from-cataloging)
-for commands and provenance limits.
 
 ---
 
