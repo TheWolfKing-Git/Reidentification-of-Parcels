@@ -19,7 +19,6 @@ def forbidden_paths(paths, read_blob):
     placeholders = {
         'model_training/models/.gitkeep', 'model_training/models/checksums.json',
         'model_training/models/README.md',
-        'zivid_detection/experiments/camera_settings/results-template.csv',
     }
     private_dirs = {'data', 'raw', 'annotated', 'captures', 'outputs', 'exports', 'analysis_files', 'tmp',
                     'private', 'licenses', 'secrets', '.venv', 'venv', '__pycache__',

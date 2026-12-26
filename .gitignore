@@ -46,3 +46,34 @@ AI_README.md
 
 # Disposable local outputs and one-off tests.
 /tmp/
+
+# Not part of the hand-in: capture, inspection and experiment tools, legacy code and examples.
+# They stay on disk but are no longer tracked.
+/examples/
+/legacy/
+/rapport_analyse/
+/README-LABEL-UP-TEST2.md
+/zivid_detection/README.md
+/zivid_detection/capture_sequence.py
+/zivid_detection/continuous_catalog.py
+/zivid_detection/compare_detectors.py
+/zivid_detection/feature_walkthrough.py
+/zivid_detection/final_system_test.py
+/zivid_detection/inspect_pipeline.py
+/zivid_detection/pipeline_diagnostics.py
+/zivid_detection/report_figures.py
+/zivid_detection/experiments/
+/zivid_detection/docs/yolo_integration_plan.md
+/zivid_detection/configs/CameraSettings/
+/zivid_detection/configs/Fast-Optimized-Defaults*.yml
+/zivid_detection/configs/Grey-Scale-Fast-Capture.yml
+/zivid_detection/unit_test/test_capture_sequence.py
+/zivid_detection/unit_test/test_capture_standstill.py
+/zivid_detection/unit_test/test_continuous_catalog.py
+/zivid_detection/unit_test/test_evaluate_settings.py
+/zivid_detection/unit_test/test_final_system.py
+/zivid_detection/unit_test/test_pipeline_inspector.py
+/features/*/__main__.py
+/features/*/README.md
+/features/label_placement/Placering_rapport.mlx
+/features/label_placement/.gitignore
