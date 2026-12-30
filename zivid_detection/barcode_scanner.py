@@ -1,23 +1,4 @@
-"""Barcode detection and decoding with the licensed Zivid SDK barcode API.
-
-All barcode detection/decoding goes through ``zivid.experimental.toolbox.barcode.BarcodeDetector``; there is
-no other decoder. Requirements:
-
-  * Zivid SDK 2.19 (Python package ``zivid==2.19.*``). The barcode API is experimental and may change.
-  * A Zivid license with barcode detection, installed for the user running the program at
-    ``%LOCALAPPDATA%\\Zivid\\API\\License.yml`` (Windows) or ``~/.config/Zivid/API/License.yml`` (Linux).
-    See ``docs/barcode_api.md``.
-  * A live ``zivid.Application`` while the scanner is created and used.
-  * A Zivid 2D frame (``zivid.Frame2D``, or a 2D+3D ``zivid.Frame`` that contains one). Image arrays and
-    PNG files cannot be scanned.
-
-Linear (1D) codes are found with ``detect_linear_codes`` and then decoded with ``decode_linear_codes``.
-Candidates that do not decode are kept and marked as unconfirmed: they may be real codes or false
-detections. Matrix codes (QR, Data Matrix) are found and decoded in one step, so only decoded matrix codes
-are reported. Every decoded code also carries the SDK's read direction (``orientation()``, new in SDK 2.19).
-SDK and license errors are raised as ``BarcodeScannerError``; they are never turned into an
-empty result.
-"""
+"""Barcode detection and decoding with the Zivid SDK 2.19 barcode API (needs a Zivid barcode license)."""
 
 from __future__ import annotations
 
@@ -41,8 +22,7 @@ FORMAT_NAMES = {
 }
 
 LICENSE_HINT = ("Check that the Zivid SDK 2.19 is installed, a zivid.Application is alive, and a Zivid license with "
-                "barcode detection is installed (Windows: %LOCALAPPDATA%\\Zivid\\API\\License.yml); see "
-                "docs/barcode_api.md.")
+                "barcode detection is installed (Windows: %LOCALAPPDATA%\\Zivid\\API\\License.yml).")
 
 
 class BarcodeScannerError(RuntimeError):
@@ -51,11 +31,7 @@ class BarcodeScannerError(RuntimeError):
 
 @dataclass(frozen=True)
 class BarcodeObservation:
-    """One SDK barcode result in full-resolution 2D image pixels.
-
-    ``box_px`` is the SDK's axis-aligned bounding box ``(x, y, width, height)``: the detection box for linear
-    codes, the decoding box for matrix codes. It says nothing about the rotation of the code.
-    """
+    """One SDK barcode result; ``box_px`` is its axis-aligned box (x, y, width, height) in image pixels."""
 
     kind: str  # "1d" (linear) or "2d" (matrix)
     box_px: tuple
@@ -129,11 +105,7 @@ def require_frame_2d(frame):
 
 
 class BarcodeScanner:
-    """Reusable wrapper around one Zivid ``BarcodeDetector``.
-
-    The detector is created on the first ``scan`` (a ``zivid.Application`` must exist then) and reused for
-    later frames. Call ``release()`` (or use ``with``) before the Application is released.
-    """
+    """Reusable Zivid ``BarcodeDetector``; call ``release()`` (or use ``with``) before the Application is released."""
 
     def __init__(self, linear_formats=None, matrix_formats=None):
         # None = all formats the SDK supports (LinearBarcodeFormat / MatrixBarcodeFormat values).
@@ -154,14 +126,7 @@ class BarcodeScanner:
         return self._detector
 
     def scan(self, frame, regions=None, *, map_box=None):
-        """Detect and decode linear and matrix codes; returns a list of ``BarcodeObservation``.
-
-        ``regions`` (list of (4, 2) image-pixel polygons, e.g. padded YOLO barcode boxes) restricts the result:
-        the SDK still searches the whole frame (it cannot scan an image crop), but only linear candidates
-        centred inside a region are decoded and only matrix codes centred inside one are kept. The number
-        of SDK results left out is stored in ``skipped_outside_regions``.
-        map_box can convert native SDK boxes to the analysis image before the region check.
-        """
+        """Detect and decode linear and matrix codes, optionally keeping only those centred inside ``regions``."""
         frame_2d = require_frame_2d(frame)
         detector = self._get_detector()
         self.skipped_outside_regions = 0

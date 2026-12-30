@@ -1,51 +1,4 @@
-r"""Extract shape, height, volume, colour, label and barcode features from saved Zivid captures.
-
-Run ``python parcel_pipeline.py --help`` to see these options in the terminal. parcel_catalog.py runs this
-analysis for you; use this script directly only for frame analysis without a dataset.
-
-Examples (run from this folder, or replace the script name with its full path):
-    1. Analyse saved captures:      python parcel_pipeline.py --input ..\data\zivid\raw\Test-Captures-SpeedTest-Standstill --empty-conveyor ..\data\zivid\raw\Test-Captures-EmptyConveyor-RGB
-    2. Explain barcode detection:   add --debug to print every Zivid barcode result and save candidate images/JSON
-    3. Moving belt (200 mm/s):      add --speed 200 --conveyor-transform configs\ConveyorTransformV2.yml
-    4. Faster saved-frame batches:  add --workers 2 (one process remains the default)
-    5. Find remaining bottlenecks:  add --timings ..\data\zivid\results\stage_times.json
-
-Barcodes are read with the Zivid SDK barcode API, which needs a Zivid barcode license (see
-docs/barcode_api.md) and 2D+3D frames with a 2D color image.
-
-Arguments:
-    --input PATH [PATH ...]   Required. Saved .zdf files or folders; a folder contributes its top-level .zdf files.
-    --empty-conveyor PATH     Required. Empty-belt .zdf, or a folder containing one (the newest .zdf is used),
-                              recorded with the same camera placement. Gives the conveyor plane and masks
-                              rails/guards; frames that do not fit it (camera moved) stop with an error.
-    --output-dir PATH         Folder for annotated/debug images (default: data/zivid/results/Results).
-    --results PATH            JSON Lines output file; defaults to features.jsonl in --output-dir.
-    --no-images               Do not save annotated *_features.jpg images.
-    --image-every N           Save the annotated image of the 1st frame and then every Nth frame
-                              (default 1 = every frame). Features, catalog and debug output cover all frames.
-    --debug                   Print every Zivid barcode result (decoded/unconfirmed) and save *_candidates.jpg/.json files.
-    --catalog PATH            Load or create a parcel catalog, match detected parcels, and save sightings.
-                              Exported catalog reports are written in the catalog's parent folder.
-    --reset-catalog           Start the --catalog empty rather than extending an existing catalog.
-    --speed MM_PER_S          Conveyor speed for moving-belt color correction (default 0 = off). Parcel colors
-                              are resampled where each point was when the 2D image was taken (report_preprocessing.py).
-                              Label/barcode mm geometry is not corrected for the motion.
-    --conveyor-transform PATH Camera-to-conveyor transform .yml (Zivid Studio); required with a non-zero --speed.
-    --track-positions         Include measured parcel centres in conveyor-plane millimetres (passage tracking).
-    --workers N               Saved-frame worker processes (default 1). Try 2 with sufficient memory;
-                              workers own separate SDK objects. Features/catalog updates remain in file order.
-    --timings PATH            Optional stage timing JSON (count, total, median and p95 seconds).
-    --parcel-detector/--label-detector/--barcode-detector
-                              Optional YOLO detectors (yolo_detector.py); see --help.
-
-The serial path shares frame-wide colour/height maps without
-reducing resolution or changing detection thresholds. Workers receive only file paths and return feature
-records plus encoded images, not full clouds/masks; submitted work is bounded by the worker count.
-Both modes retain all normal/debug outputs. Worker failures propagate; they are not skipped.
-Timing stages overlap/nest; their totals must not be added together. With workers, ``saved_frames_wall``
-measures elapsed processing time, while ``frame`` and stage samples describe individual worker tasks.
-Worker startup and parent-side writes are not included in worker ``frame`` samples.
-"""
+"""Extract parcel, label and barcode features from saved Zivid captures (run by parcel_catalog.py)."""
 
 from __future__ import annotations
 
@@ -67,13 +20,13 @@ import cv2
 import numpy as np
 
 import _feature_path
-from features.decoded_barcode import parcel_barcode_values
+from features.barcode_values import parcel_barcode_values
 from features.timestamp import frame_timestamp
 from label_features import (ConveyorPlane, Label, LabelDetector, PixelMapping, _fill_quad, draw_candidates,
                             draw_labels, frame_bgr)
 from parcel_features import Parcel, ParcelConfig, background_mask, empty_belt_mismatch, extract_parcels
-from report_features import measure_parcel_color, sticker_pose
-from report_preprocessing import align_cloud_color, register_barcode_box
+from measurements import measure_parcel_color, sticker_pose
+from color_alignment import align_cloud_color, register_barcode_box
 from yolo_detector import DetectorOptions, YoloDetector, add_detector_arguments, detector_options, select
 
 
@@ -189,11 +142,7 @@ def assign_labels(parcels: list[Parcel], labels: list[Label], mapping: PixelMapp
 
 
 class FrameAnalyzer:
-    """Analyses frames; ``color_correction=(speed_mm_s, camera_to_conveyor)`` recolors moving-belt clouds.
-
-    ``detectors`` (``yolo_detector.DetectorOptions``) selects 3D/YOLO parcels, heuristic/YOLO labels and
-    API/YOLO/YOLO-guided barcodes; the default is the 3D + heuristic + Zivid API pipeline.
-    """
+    """Analyses frames with the selected detectors and optional moving-belt colour correction."""
 
     def __init__(self, plane: ConveyorPlane, ignore_mask=None,
                  label_detector: LabelDetector | None = None, parcel_config: ParcelConfig | None = None,
@@ -367,11 +316,7 @@ def describe(analysis: FrameAnalysis):
 
 
 class ResultWriter:
-    """Prints, appends one JSON line per frame and (optionally) saves an annotated image.
-
-    With ``debug_dir`` it also prints every Zivid barcode result (decoded or unconfirmed) and writes
-    ``*_candidates.jpg`` (numbered boxes) and ``*_candidates.json`` there.
-    """
+    """Prints results, appends one JSON line per frame and saves annotated or debug images."""
 
     def __init__(self, analyzer_factory, results_path: Path, image_dir: Path | None, debug_dir: Path | None = None,
                  catalog_path: Path | None = None, reset_catalog: bool = False, timings: StageTimings | None = None,

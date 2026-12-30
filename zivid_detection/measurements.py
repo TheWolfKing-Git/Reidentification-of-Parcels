@@ -5,13 +5,13 @@ import warnings
 import numpy as np
 
 import _feature_path
-from features.label_orientation import relative_angle
-from features.label_placement.placement import position_on_parcel
+from features.label_angle import relative_angle
+from features.label_position import position_on_parcel
 
 
 def measure_parcel_geometry(parcel, heights, frame, belt_distance):
-    from features.bounding_cube.parcel_bounding_cube import getBoundingCube
-    from features.volume.parcel_volume import getVolume
+    from features.bounding_box import getBoundingCube
+    from features.parcel_volume import getVolume
 
     args = parcel.contour, heights, frame, belt_distance
     dimensions = getBoundingCube(*args)
@@ -23,7 +23,7 @@ def measure_parcel_geometry(parcel, heights, frame, belt_distance):
 
 
 def measure_parcel_color(parcel, cloud_bgr, sticker_corners):
-    from features.avg_color_parcel.parcel_color import getParcelColor
+    from features.parcel_color import getParcelColor
 
     # A parcel covered entirely by stickers has no material colour.
     with warnings.catch_warnings():
@@ -33,7 +33,7 @@ def measure_parcel_color(parcel, cloud_bgr, sticker_corners):
 
 
 def measure_sticker_size(corners, heights, frame, belt_distance):
-    from features.sticker_size.sticker_size import getStickerSize
+    from features.sticker_dimensions import getStickerSize
 
     # The original routine samples depth at the four pixel indices.
     xy = corners.astype(int)

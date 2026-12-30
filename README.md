@@ -5,8 +5,7 @@ parcels on a conveyor. The **parcel cataloguer** measures each parcel (dimension
 labels, barcodes and label placement) and decides whether it is a new package or one it has
 seen before.
 
-This page explains how to run it. How detection and matching work is described in
-[PIPELINE_README.md](zivid_detection/PIPELINE_README.md).
+This page explains how to run it.
 
 ## Repository layout
 
@@ -20,7 +19,7 @@ This page explains how to run it. How detection and matching work is described i
 ## Setup (Windows PowerShell)
 
 Requires Python 3.13, the native Zivid SDK 2.19 and a Zivid license with barcode detection
-(see [SDK and license setup](zivid_detection/docs/barcode_api.md)). No license or dataset is
+(installed at `%LOCALAPPDATA%\Zivid\API\License.yml`). No license or dataset is
 included in Git. Create the environment once in the repository root, then run everything from
 `zivid_detection`:
 

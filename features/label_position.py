@@ -1,7 +1,7 @@
 """Describe labels and barcodes in a parcel's local 2D coordinate system."""
 import numpy as np
 
-from ..helpers import box_points
+from .helpers import box_points
 
 
 def parcel_frame(points):

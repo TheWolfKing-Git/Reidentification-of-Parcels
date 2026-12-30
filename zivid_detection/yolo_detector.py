@@ -1,10 +1,4 @@
-"""Trained YOLOv8-OBB parcel/label/barcode detector (``model_training``) for comparison with the Zivid pipeline.
-
-The model finds rotated boxes of the classes ``barcode``, ``label`` and ``parcel`` in the full-resolution
-2D image. It does not decode barcodes or read label text. Ultralytics/torch are optional dependencies
-(``requirements-yolo.txt``) and are imported only when a YOLO option is used. Only local weights are
-loaded; nothing is downloaded.
-"""
+"""Optional YOLOv8-OBB detector for parcels, labels and barcodes (needs requirements-yolo.txt)."""
 
 from __future__ import annotations
 

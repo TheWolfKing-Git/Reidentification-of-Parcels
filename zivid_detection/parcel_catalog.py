@@ -1,53 +1,4 @@
-r"""Parcel storage and re-identification.
-
-Every parcel seen in a frame (one ``ParcelObservation.to_dict()`` from parcel_pipeline.py) is compared with
-every parcel already in the catalog. If the best confidence reaches ``match_threshold`` it is the same
-package: the catalog does not get a duplicate, it only notes the new sighting (file, time, parcel index).
-Otherwise a new package is added. Two parcels in the same frame are never the same package.
-
-The comparison follows the report's cascade: timestamp, decoded barcode, universal features and stickers.
-The three parcel dimensions are compared in descending order. Labels and barcodes are paired separately,
-trying a 180 degree turn of the whole sticker layout and quarter turns for nearly square parcels.
-Stickers can only raise the confidence.
-
-    All saved captures:  python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures-Overlap --empty-conveyor ..\data\zivid\raw\Test-Captures-EmptyConveyor-RGB
-    Re-use an analysis:  python parcel_catalog.py --features ..\data\zivid\results\Results-Catalog\Overlap\features.jsonl --reset
-
-Outputs (in --output-dir): parcel_catalog.json (the storage), comparisons.csv (every sighting against every
-other one, per feature; skip it with --no-comparisons), catalog_overview.jpg (one row of crops per package, at
-most 12 evenly spaced sightings each; runs with more than 40 packages get catalog_overview_01.jpg, _02, ...)
-and a printed summary. Parcels cut off by the edge of the camera's view (entering/leaving) are not
-catalogued; parcel_pipeline.py records them as partial_parcels and draws them grey.
-
-Frame analysis needs an empty-belt capture from the same camera placement (--empty-conveyor, or the dataset's
-empty_conveyor): it gives the belt plane and masks the side guards. Re-using features does not require one.
-
-Test datasets (datasets.json beside this script lists each dataset's folder, belt speed, empty belt and
-conveyor transform; a dataset's entries override the manifest defaults):
-    List them:           python parcel_catalog.py --list-datasets
-    One dataset:         python parcel_catalog.py --dataset Overlap      (or its folder name, Test-Captures-Overlap)
-    Several, in turn:    python parcel_catalog.py --dataset Standstill SpeedTest-01ms
-    Every dataset:       python parcel_catalog.py --all
-    Faster FastSpeed:    python parcel_catalog.py --dataset FastSpeed --workers 2 --image-every 10 --no-comparisons
-Each dataset is written to ../data/zivid/results/Results-Catalog/<name>/ with its own fresh catalog plus features.jsonl, annotated
-images and run_info.json. That folder is deleted before the dataset runs, so a re-run never mixes with an
-earlier one; other datasets' folders are left alone, and a folder holding .zdf files is never deleted.
-Datasets run one after another; a failing dataset is reported and the rest still run (exit code 1).
-Moving datasets (speed_mm_s > 0) use the report's motion-aligned image for sticker and parcel analysis.
-
-Performance options:
-    --workers N          Saved-frame processes per dataset (default 1). Start with 2 if memory permits;
-                         datasets still run sequentially, and feature/catalog order is unchanged.
-    --timings            Write per-stage statistics in run_info.json for datasets (and pipeline_timings.json);
-                         --input/--features write timings.json in --output-dir.
-    --image-every N      Save the annotated *_features.jpg only for the 1st frame and every Nth frame after it
-                         (default 1 = all). Every frame is still analysed, catalogued and in features.jsonl;
-                         the catalog overview is unaffected. Example: --dataset FastSpeed --image-every 10
-    --no-comparisons     Skip comparisons.csv. It has S*(S-1)/2 rows for S sightings (2.4 million, 364 MB for
-                         FastSpeed), so long runs are otherwise report-bound.
-CSV rows are streamed and only the shown overview crops are loaded. Nested/parallel timing totals are not
-additive.
-"""
+"""Parcel catalogue: matches every parcel sighting to a known package or adds a new one."""
 
 from __future__ import annotations
 
@@ -814,12 +765,7 @@ class ParcelCatalog:
             writer.writerows(rows)
 
     def draw_overview(self, tile=260, rows_per_page=None, max_crops=None, images=None):
-        """Overview pages: one row per package with crops of its sightings (from the PNG beside each .zdf).
-
-        Yields one image per ``rows_per_page`` packages; each row shows at most ``max_crops`` evenly spaced
-        sightings (always the first and last). Only the shown crops are read and kept. ``images`` maps
-        ``(file, parcel_index)`` to a ready ``overview_crop``; those sightings need no PNG on disk.
-        """
+        """Yield overview pages with one row of evenly spaced sighting crops per package."""
         import cv2
 
         rows_per_page = rows_per_page or OVERVIEW_ROWS_PER_PAGE
@@ -873,11 +819,7 @@ class ParcelCatalog:
             yield np.vstack(rows) if rows else np.zeros((10, 10, 3), np.uint8)
 
     def write_outputs(self, output_dir, timings=None, comparisons=True):
-        """Write comparisons.csv (unless ``comparisons`` is False) and the overview page(s); returns their paths.
-
-        One page is ``catalog_overview.jpg``; more are ``catalog_overview_01.jpg``, ``_02`` ... (JPEG images
-        are limited to 65535 px per side, so one image cannot hold a long run).
-        """
+        """Write comparisons.csv (optional) and the overview page(s); returns the page paths."""
         import cv2
 
         output_dir = Path(output_dir)
@@ -982,10 +924,7 @@ def find_dataset(datasets, name):
 
 
 def clean_output_dir(output_dir, results_root):
-    """Delete and recreate a dataset's result folder.
-
-    Refuses anything that is not strictly inside ``results_root`` or that holds .zdf recordings.
-    """
+    """Delete and recreate a dataset's result folder (only inside ``results_root``, never with .zdf files)."""
     import shutil
 
     output_dir, results_root = Path(output_dir).resolve(), Path(results_root).resolve()
@@ -1152,7 +1091,7 @@ Dataset runs delete and rebuild each selected dataset's results folder. They use
 capture and conveyor settings, and always start a fresh catalog. For --input, the empty-belt capture must
 match the camera placement; moving-belt colour correction is only applied when using a dataset.
 --features reuses existing analysis and does not require an empty-belt capture.
-See README.md for workflows and PIPELINE_README.md for detection details.""",
+See README.md for workflows.""",
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     source = parser.add_mutually_exclusive_group(required=True)

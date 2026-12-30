@@ -8,7 +8,7 @@ import cv2
 import numpy as np
 
 import _feature_path
-from report_features import measure_parcel_geometry
+from measurements import measure_parcel_geometry
 
 
 @dataclass
@@ -90,12 +90,7 @@ def _field_of_view(height_map, config: ParcelConfig):
 
 
 def clipped_sides(contour, edge_mask, margin_px, profiles):
-    """Which field-of-view edges ("top", "bottom", "left", "right") cut off a contour.
-
-    ``profiles`` are the view's per-column top/bottom and per-row left/right limits. Each contour point on
-    the edge counts for the limit it is closest to, straight up, down, left or right, so a slanted or
-    curved edge is still named after the side of the view it belongs to.
-    """
+    """Which field-of-view edges (top, bottom, left, right) cut off a contour."""
     points = contour.reshape(-1, 2)
     on_edge = points[edge_mask[points[:, 1], points[:, 0]]]
     if not len(on_edge):
@@ -111,13 +106,7 @@ def clipped_sides(contour, edge_mask, margin_px, profiles):
 
 
 def get_parcel_contours(height_map, config: ParcelConfig | None = None, ignore_mask=None, partial=None):
-    """Outer contours of everything higher than ``min_height_mm`` above the belt (point-cloud pixels).
-
-    ``height_map`` is a float array in mm (NaN = no data). Contours smaller than ``min_area_mm2`` are
-    filtered later, in ``extract_parcels``, where the mm scale is known. With ``ignore_border_touching``,
-    contours cut off by one of the ``partial_sides`` of the field of view are left out; pass a list as
-    ``partial`` to receive them as ``(contour, sides)`` (all cut-off sides, e.g. top and left).
-    """
+    """Outer contours of everything higher than ``min_height_mm``; cut-off ones go to ``partial``."""
     config = config or ParcelConfig()
     binary = (np.nan_to_num(height_map, nan=0.0) > config.min_height_mm).astype(np.uint8) * 255
     if ignore_mask is not None:
@@ -140,12 +129,7 @@ def get_parcel_contours(height_map, config: ParcelConfig | None = None, ignore_m
 
 def get_region_contours(height_map, regions, config: ParcelConfig | None = None, ignore_mask=None, partial=None,
                         dilation_radius_px=(0, 0), region_indices=None):
-    """Like ``get_parcel_contours``, but one parcel per region (e.g. a YOLO parcel box) instead of per blob.
-
-    ``regions`` are bool masks in point-cloud resolution, most confident first. Each keeps only the cleaned
-    points higher than ``min_height_mm`` inside it that no earlier region claimed, and its largest contour.
-    Isolated regions may be dilated to recover parcel edges clipped by a tight box; overlapping regions are not.
-    """
+    """Like ``get_parcel_contours``, but one parcel per region mask (e.g. a YOLO parcel box)."""
     config = config or ParcelConfig()
     row_radius, col_radius = dilation_radius_px
     if row_radius < 0 or col_radius < 0:
@@ -227,11 +211,7 @@ def background_mask(empty_xyz, plane, config: ParcelConfig | None = None):
 
 
 def empty_belt_mismatch(heights, empty_shape, below_mm=15.0, max_below_fraction=0.05):
-    """Why the empty-belt capture does not fit this frame's camera placement, or None if it fits.
-
-    Nothing can be below the belt, so many points far below the empty-belt plane mean the camera moved (or the
-    capture is from another setup). Matching captures have < 0.5 % of points 15 mm below; a mismatch > 10 %.
-    """
+    """Why the empty-belt capture does not fit this frame's camera placement, or None if it fits."""
     if tuple(empty_shape) != tuple(heights.shape):
         return f"point cloud is {heights.shape[1]}x{heights.shape[0]}, the empty belt " \
             f"{empty_shape[1]}x{empty_shape[0]}"
@@ -304,11 +284,7 @@ class PartialParcel:
 def extract_parcels(xyz, plane, config: ParcelConfig | None = None, ignore_mask=None, *,
                     heights=None, partial=None, regions=None,
                     region_dilation_px=(0, 0), frame=None, track_positions=False):
-    """Find parcels, with report geometry when a Zivid frame supplies camera intrinsics.
-    Pass a list as ``partial`` to receive the parcels cut off by the field-of-view edge (``PartialParcel``).
-    With ``regions`` (point-cloud bool masks, e.g. YOLO parcel boxes) parcels are segmented per region
-    (``get_region_contours``) and then measured in 3D as usual.
-    """
+    """Find and measure the parcels of a frame; cut-off parcels go to ``partial``."""
     config = config or ParcelConfig()
     if heights is None:
         heights = height_map(xyz, plane)

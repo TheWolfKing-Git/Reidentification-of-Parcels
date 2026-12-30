@@ -2,7 +2,7 @@
 import cv2
 import numpy as np
 
-from ..helpers import measure
+from .helpers import measure
 
 
 def contour(points):

@@ -34,6 +34,10 @@ Median_Passage.tex
 /facit-editor-kitV2/
 AI_README.md
 
+# Only the root README is published.
+*.md
+!/README.md
+
 # Environments and generated development files are recreated, not published.
 **/.venv/
 **/venv/
@@ -67,10 +71,7 @@ AI_README.md
 /zivid_detection/configs/CameraSettings/
 /zivid_detection/configs/Fast-Optimized-Defaults*.yml
 /zivid_detection/configs/Grey-Scale-Fast-Capture.yml
-/features/*/__main__.py
-/features/*/README.md
-/features/label_placement/Placering_rapport.mlx
-/features/label_placement/.gitignore
+/features/*/
 
 # Not part of the hand-in: unit tests, test-only requirements, the standalone ZXing evaluation and editor config.
 /zivid_detection/unit_test/

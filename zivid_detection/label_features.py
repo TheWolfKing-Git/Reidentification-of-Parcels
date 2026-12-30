@@ -1,29 +1,4 @@
-r"""Find parcel labels and barcodes in Zivid 2D+3D captures and extract re-identification features.
-
-Pipeline (per frame):
-  1. Detect and decode barcodes with the licensed Zivid SDK barcode API (barcode_scanner.py) on the
-     frame's Zivid 2D image: linear codes (Code128, Code39, Code93, EAN, UPC, ITF) and QR/Data Matrix.
-     Linear candidates the SDK cannot decode are kept as unconfirmed candidates. They can join a label
-     that was found, but they never create a label on their own. Image arrays and PNG files cannot be scanned.
-  2. The SDK reports axis-aligned boxes and, for decoded codes, the read direction (SDK 2.19 ``orientation()``).
-     Inside each SDK box, the rotated barcode outline is measured from the image gradients (bar band and code
-     length; the bar direction too, unless the SDK gave it). Nothing is decoded or discovered outside the SDK
-     boxes. If the outline cannot be measured, the SDK box is kept and marked as ``geometry: "sdk_box"``
-     to identify the fallback geometry.
-  3. Find the label (paper) edges around each code: the first straight colour/brightness step on each
-     side in a print-removed LAB image. Worn or crumpled labels have no clean straight edges; for them the
-     region with the paper colour under the code is grown instead. If neither gives a plausible label
-     (e.g. a code printed directly on a bag), report only the barcode + quiet zone ("barcode_only").
-     Labels without any barcode (e.g. a handwritten/printed address label) are found from blocks of printed
-     text: the paper around the text is grown and kept if it is a compact rectangle that differs in colour
-     from its surroundings and, with 3D data, lies on top of a parcel with parcel surface all around it.
-  4. Use the report's four-corner depth and pinhole calculation for sticker size. Label colour
-     is the mean Lab inside the label, with barcode polygons excluded.
-
-Use with saved ZDF captures (2D+3D frames, or 2D-only frames without 3D features):
-    python label_features.py ..\data\zivid\raw\Test-Captures-SpeedTest-Standstill --empty-conveyor ..\data\zivid\raw\Test-Captures-EmptyConveyor-RGB --debug-dir ..\data\zivid\results\label-debug
-Requires a separately installed Zivid barcode license; see docs/barcode_api.md.
-"""
+"""Find labels and barcodes in Zivid 2D+3D captures and measure their re-identification features."""
 
 from __future__ import annotations
 
@@ -40,9 +15,9 @@ import numpy as np
 
 from barcode_scanner import BarcodeObservation, BarcodeScanner, require_frame_2d
 import _feature_path
-from features.avg_color import average_lab
-from features.decoded_barcode import label_barcode_values
-from report_features import measure_sticker_size
+from features.label_color import average_lab
+from features.barcode_values import label_barcode_values
+from measurements import measure_sticker_size
 
 
 # --------------------------------------------------------------------------------------------- geometry
@@ -107,13 +82,7 @@ def _line_in_box(direction, offset, box):
 
 
 def _refine_linear(gray, box, config, direction=None):
-    """Rotated outline of a linear code inside an SDK box: (quad with p0->p1 across the bars, metrics) or None.
-
-    Bar edges have strong gradients that all point across the bars. The SDK read ``direction`` of a decoded
-    code gives the bar angle; without it, the dominant gradient direction does. The rows (along the bars)
-    where many such edges line up form the bar band, which excludes the human-readable text under the code.
-    Only pixels inside the (slightly enlarged) SDK box are used.
-    """
+    """Rotated outline of a linear code inside its SDK box, from the bar-edge gradients, or None."""
     x, y, width, height = box
     margin = int(round(config.refine_margin * max(width, height)))
     x0, y0 = max(x - margin, 0), max(y - margin, 0)
@@ -163,10 +132,7 @@ def _refine_linear(gray, box, config, direction=None):
     if band_rows < config.refine_min_band_px or in_band.sum() < 30:
         return None, metrics
 
-    # Code length: bar edges run through the whole band. Group those edge columns and split at gaps much
-    # wider than the bar spacing (quiet zone). The largest group is the code; another group belongs to it
-    # too (a crease or glare gap inside the code) when it overlaps the SDK box along the band's centre line
-    # and is itself a bar pattern of several edges, not a single label edge or print in the search margin.
+    # Code length: the largest group of bar-edge columns, plus bar groups split from it by a crease or glare.
     band_u = pu[in_band]
     low_u = float(band_u.min())
     columns = np.bincount(np.floor(band_u - low_u).astype(int))
@@ -221,10 +187,7 @@ def _refine_matrix(gray, box, config):
 # ------------------------------------------------------------------------------------- 2D <-> 3D mapping
 @dataclass(frozen=True)
 class PixelMapping:
-    """Maps point-cloud grid indices to 2D image pixels: image = cloud * stride + offset.
-
-    Needed when 3D is sampled ``by2x2`` without upsampling while 2D uses ``Pixel: all`` (identity otherwise).
-    """
+    """Maps point-cloud grid indices to 2D image pixels: image = cloud * stride + offset."""
 
     row_stride: float = 1.0
     col_stride: float = 1.0
@@ -249,9 +212,7 @@ class PixelMapping:
 # ------------------------------------------------------------------------------------- conveyor plane
 @dataclass
 class ConveyorPlane:
-    """Conveyor plane as rotation + centroid:
-    ``plane_coords = (points - centroid) @ rotation.T``; the Z coordinate is the height above the belt
-    (oriented so that points towards the camera are positive)."""
+    """Conveyor plane as rotation + centroid; plane Z is the height above the belt."""
 
     rotation: np.ndarray
     centroid: np.ndarray
@@ -279,13 +240,7 @@ class ConveyorPlane:
     @classmethod
     def fit_empty_belt(cls, xyz, finite=None, inlier_mm=4.0, max_iterations=30, max_points=60000,
                        min_inlier_fraction=0.5):
-        """Least-squares belt plane of an empty-belt capture, trimmed of everything off the belt (guards, rails).
-
-        Fits a plane through all valid points (an even grid subsample), then repeatedly refits through only the
-        points close to the previous plane until the inliers stop changing. "Close" starts at the median distance
-        (raised guards pull the first fit off the belt, but the belt is still the closer half) and tightens to
-        ``inlier_mm``. Deterministic; the belt must be most of the view.
-        """
+        """Least-squares belt plane of an empty-belt capture, refitted until guards and rails are excluded."""
         points = np.asarray(xyz).reshape(-1, 3)
         valid = np.flatnonzero(np.all(np.isfinite(points), axis=1) if finite is None else np.asarray(finite).ravel())
         if len(valid) < 3:
@@ -419,12 +374,7 @@ def _round(value, digits=1):
 # ----------------------------------------------------------------------------------------- detector
 @dataclass
 class DetectorConfig:
-    """Thresholds for barcode geometry refinement, label boundary finding, and text-only label detection.
-
-    Barcodes are detected and decoded only by the Zivid SDK (barcode_scanner.py); the ``refine_*`` settings
-    only measure the rotated outline of a code inside an SDK box. Most pixel-sized settings assume the
-    native-resolution Zivid 2D image; changing image resolution or camera distance can require retuning them.
-    """
+    """Thresholds for barcode outlines, label edges and text-only labels (native 2D resolution)."""
 
     refine_margin: float = 0.1  # SDK box enlargement (fraction of its long side) searched for bar edges.
     refine_alignment: float = 0.9  # |gradient . bar normal| / |gradient| for a pixel to count as a bar edge.
@@ -459,17 +409,7 @@ LABEL_DETECTORS = ("heuristic", "yolo")
 
 
 class LabelDetector:
-    """Labels and barcodes of one frame. Barcodes come from the Zivid barcode API via ``scanner``.
-
-    ``barcode_detector``: "api" (Zivid SDK, default), "yolo" (YOLO boxes only, nothing decoded) or
-    "hybrid" (full-frame SDK decodes plus YOLO-only boxes), or "yolo-guided"
-    (only SDK linear candidates inside padded YOLO barcode boxes are decoded, and only matrix
-    codes inside them are kept). ``label_detector``: "heuristic" (label edges/paper growth/text blocks,
-    default) or "yolo" (YOLO label boxes). The YOLO boxes are passed to ``detect_frame``/``detect``.
-
-    The scanner keeps one SDK detector alive between frames; call ``release()`` (or use ``with``) before the
-    ``zivid.Application`` is released.
-    """
+    """Finds the labels and barcodes of one frame with the Zivid barcode API and optional YOLO boxes."""
 
     def __init__(self, config: DetectorConfig | None = None, scanner: BarcodeScanner | None = None,
                  barcode_detector="api", label_detector="heuristic", guided_padding=0.15):
@@ -498,13 +438,7 @@ class LabelDetector:
     def detect_frame(self, frame, plane: ConveyorPlane | None = None, mapping: PixelMapping | None = None,
                      xyz=None, bgr=None, heights=None, timings=None, yolo_barcodes=(), yolo_labels=(),
                      map_barcode_box=None):
-        """Detect labels in a ``zivid.Frame`` (2D+3D) or ``zivid.Frame2D`` (no metric features).
-
-        ``xyz``/``bgr`` may be passed when the caller already copied the point cloud / 2D image of this frame.
-        ``heights`` may reuse this frame's conveyor height map.
-        ``yolo_barcodes``/``yolo_labels`` are this frame's ``yolo_detector.YoloDetection`` boxes for the YOLO modes.
-        Frames without a 2D image are rejected; the point-cloud colors are not a substitute for barcode scanning.
-        """
+        """Detect labels in a ``zivid.Frame`` (2D+3D) or ``zivid.Frame2D`` (no metric features)."""
         import zivid
 
         frame_2d = require_frame_2d(frame)
@@ -543,12 +477,7 @@ class LabelDetector:
 
     def detect(self, bgr, observations, xyz=None, plane: ConveyorPlane | None = None,
                heights=None, yolo_barcodes=(), yolo_labels=()):
-        """Build labels around the SDK barcode ``observations`` of the BGR image they were detected in.
-
-        ``observations`` are ``barcode_scanner.BarcodeObservation`` results for this image (from
-        ``BarcodeScanner.scan``; tests may supply them directly). No barcode is detected or decoded here.
-        ``xyz`` and the conveyor ``plane`` provide surface support for label detection.
-        """
+        """Build labels around the SDK barcode ``observations`` of a BGR image."""
         if (xyz is None) != (plane is None):
             raise ValueError("Provide the xyz point cloud and conveyor plane together.")
         if bgr.ndim != 3 or bgr.shape[2] != 3:
@@ -638,12 +567,7 @@ class LabelDetector:
         return record
 
     def _yolo_barcodes(self, barcodes, unconfirmed, detections):
-        """Combine the SDK results with the YOLO barcode boxes (``yolo``/``yolo-guided`` modes).
-
-        A YOLO box that contains a decoded SDK code adds its confidence to that code. Otherwise the YOLO box
-        becomes an undecoded barcode (``geometry: yolo``) that may create a label, replacing an undecoded SDK
-        candidate inside it. Guided status: decoded / sdk_candidate_not_decoded / missed_by_sdk.
-        """
+        """Merge the SDK barcode results with the YOLO barcode boxes (``yolo``/``yolo-guided`` modes)."""
         guided = self.barcode_detector in ("yolo-guided", "hybrid")
         counts = dict.fromkeys(("decoded", "sdk_candidate_not_decoded", "missed_by_sdk"), 0)
         found = []
@@ -688,11 +612,7 @@ class LabelDetector:
         return barcodes + found, unconfirmed
 
     def _yolo_labels(self, shape, barcodes, unconfirmed, detections):
-        """Labels from the YOLO label boxes; each code joins the box containing its centre.
-
-        Decoded or YOLO codes outside every box keep a barcode + quiet-zone label (as in the heuristic mode);
-        undecoded SDK candidates outside every box are dropped. No text-only labels are added.
-        """
+        """Labels from the YOLO label boxes; each code joins the box containing its centre."""
         labels = []
         for detection in detections:
             quad = _ordered_quad(detection.corners_px)
@@ -756,13 +676,7 @@ class LabelDetector:
         return labels
 
     def _find_label(self, shape, paper_lab, barcode):
-        """Find the label edges: the first straight colour/brightness step outward from each side of the code.
-
-        Works on the print-removed LAB image in a frame aligned with the code (labels are printed with the
-        code parallel to their edges), using the median along each side so that curved wrinkles and
-        specular spots do not count. The resulting rectangle is accepted only if each edge is supported
-        along most of its full length; otherwise the code is assumed to be printed directly on the parcel.
-        """
+        """Find the label edges: the first straight colour step outward from each side of the code."""
         cfg = self.config
         quad = barcode.corners_px
         fallback = self._barcode_only_label(shape, barcode)
@@ -1031,11 +945,7 @@ def draw_labels(bgr, labels):
 
 
 def draw_candidates(bgr, candidates):
-    """Numbered Zivid barcode results: red = decoded, blue = unconfirmed candidate in a label, grey = unconfirmed
-    candidate outside any label. Thin outlines: only the SDK's axis-aligned box is known (``geometry: sdk_box``).
-
-    The numbers match ``LabelDetector.explain_candidates()`` / the ``*_candidates.json`` debug file.
-    """
+    """Draw numbered barcode results: red = decoded, blue = candidate in a label, grey = other candidate."""
     canvas = bgr.copy()
     for record in sorted(candidates, key=lambda r: (bool(r.get("text")), "label" in r)):
         if record.get("text"):

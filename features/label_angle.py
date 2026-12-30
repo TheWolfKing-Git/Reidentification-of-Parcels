@@ -1,7 +1,7 @@
 """Measure label and barcode orientation from the model's OBB pixel corners."""
 import numpy as np
 
-from ..helpers import box_points
+from .helpers import box_points
 
 
 def long_axis(points):
@@ -18,11 +18,7 @@ def long_axis(points):
 
 
 def relative_angle(parcel_points, object_points):
-    """Angle from the parcel's long side to the label or barcode's long side.
-
-    Both boxes supply four corners in order around the box. Positive angles
-    turn clockwise in the image. An angle of 0 degrees means parallel sides.
-    """
+    """Clockwise angle in degrees from the parcel's long side to the sticker's long side."""
     parcel_angle = long_axis(parcel_points)
     object_angle = long_axis(object_points)
     difference = object_angle - parcel_angle

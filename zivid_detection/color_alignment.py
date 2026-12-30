@@ -8,7 +8,7 @@ import _feature_path
 def align_cloud_color(frame, xyz, bgr, speed, transform):
     # Reuse the report's projection and interpolation. Keep the source pixels so the
     # SDK's barcode boxes can be located in the corrected image using the same map.
-    from features.Pre_Processing import (
+    from features.color_shift import (
         DEFAULT_COLOR_DELAY_S, conveyor_direction_in_camera_frame, estimate_intrinsics, project, sample_bilinear,
     )
 
