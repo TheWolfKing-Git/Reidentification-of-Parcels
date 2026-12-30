@@ -67,13 +67,14 @@ AI_README.md
 /zivid_detection/configs/CameraSettings/
 /zivid_detection/configs/Fast-Optimized-Defaults*.yml
 /zivid_detection/configs/Grey-Scale-Fast-Capture.yml
-/zivid_detection/unit_test/test_capture_sequence.py
-/zivid_detection/unit_test/test_capture_standstill.py
-/zivid_detection/unit_test/test_continuous_catalog.py
-/zivid_detection/unit_test/test_evaluate_settings.py
-/zivid_detection/unit_test/test_final_system.py
-/zivid_detection/unit_test/test_pipeline_inspector.py
 /features/*/__main__.py
 /features/*/README.md
 /features/label_placement/Placering_rapport.mlx
 /features/label_placement/.gitignore
+
+# Not part of the hand-in: unit tests, test-only requirements, the standalone ZXing evaluation and editor config.
+/zivid_detection/unit_test/
+/model_training/unit_test/
+/zxing_decode/
+/zivid_detection/requirements-dev.txt
+/.github/

@@ -31,10 +31,9 @@ New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\Zivid\API" | Out-Null
 Copy-Item ".\data\private\licenses\License.yml" "$env:LOCALAPPDATA\Zivid\API\License.yml"
 ```
 
-On Linux the location is `~/.config/Zivid/API/License.yml`. To check the installation, run the
-licensed tests from `zivid_detection`:
-`..\.venv\Scripts\python.exe -m pytest unit_test\test_label_features.py -k Licensed`. They are skipped when the
-recordings are missing and when no license is installed.
+On Linux the location is `~/.config/Zivid/API/License.yml`. To check the installation, run
+`python label_features.py <capture.zdf>` from `zivid_detection`; it stops with a license error
+if barcode detection is not licensed.
 
 Without a license, the SDK reports "A license is required to perform this action. License status: No
 license file is installed at ...".

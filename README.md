@@ -6,18 +6,15 @@ labels, barcodes and label placement) and decides whether it is a new package or
 seen before.
 
 This page explains how to run it. How detection and matching work is described in
-[PIPELINE_README.md](zivid_detection/PIPELINE_README.md). Every `python ?` command below is checked
-by `zivid_detection/unit_test/test_readme_commands.py`, so the tests fail if a command no longer
-matches the scripts.
+[PIPELINE_README.md](zivid_detection/PIPELINE_README.md).
 
 ## Repository layout
 
 | Folder | Contents |
 | --- | --- |
-| [zivid_detection](zivid_detection/) | The cataloguer (`parcel_catalog.py`), frame analysis (`parcel_pipeline.py`), configs, datasets and tests. |
+| [zivid_detection](zivid_detection/) | The cataloguer (`parcel_catalog.py`), frame analysis (`parcel_pipeline.py`), configs and datasets. |
 | [features](features/) | The report's preprocessing and feature implementations, used by `zivid_detection`. |
 | [model_training](model_training/README.md) | YOLO OBB training and the published weights used by the optional YOLO detectors. |
-| [zxing_decode](zxing_decode/README.md) | Standalone evaluation of saved YOLO barcode boxes with ZXing and the Zivid API. |
 | `data/` | Local only and ignored by Git: recordings, empty-belt captures, features and results. |
 
 ## Setup (Windows PowerShell)
@@ -29,7 +26,7 @@ included in Git. Create the environment once in the repository root, then run ev
 
 ```
 py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r zivid_detection\requirements-dev.txt
+.venv\Scripts\python.exe -m pip install -r zivid_detection\requirements.txt
 .venv\Scripts\Activate.ps1
 cd zivid_detection
 ```
@@ -73,7 +70,7 @@ python parcel_catalog.py --all --workers 2 --image-every 10 --no-comparisons --t
 | `--max-age S` | Forget packages not seen for S seconds. |
 | `--manifest FILE` | Use another dataset list than `datasets.json`. |
 
-**Output per dataset:** `parcel_catalog.json`, `catalog_overview.jpg` (or `_01`, `_02`, ? pages),
+**Output per dataset:** `parcel_catalog.json`, `catalog_overview.jpg` (or `_01`, `_02`, … pages),
 `features.jsonl`, annotated `*_features.jpg`, `run_info.json` and, unless skipped, `comparisons.csv`.
 
 ### Test 12: Live-Flow with passage tracking
@@ -188,18 +185,6 @@ python parcel_catalog.py --dataset Standstill --barcode-detector yolo-guided
 
 With a YOLO option, each `features.jsonl` record gets a `detectors` entry (methods, weights SHA-256,
 thresholds, inference time) and barcodes/labels get `yolo_confidence` / `guided_status`.
-
-## 5. Tests
-
-From `zivid_detection`:
-
-```
-..\.venv\Scripts\python.exe -m pytest unit_test -q
-```
-
-Some tests need local data or optional packages and fail without them: the end-to-end test needs a real
-capture in `../data/zivid/fixtures/Standstill-Capture-Baseline`, and YOLO commands need the section 4.1
-packages. Licensed real-capture checks are skipped when no recordings or license are installed.
 
 ## Data policy
 

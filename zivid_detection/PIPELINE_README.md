@@ -348,9 +348,6 @@ Guided decoding cannot read more codes than the API, because the SDK still finds
 decode calls and false positives outside the boxes, and a per-box explanation of what the API missed. A true crop-and-
 rescan (e.g. upscaled crops of `missed_by_sdk` boxes) would need an SDK that accepts image crops or a second decoder.
 
-The separate [`zxing_decode`](../zxing_decode/README.md) evaluation compares ZXing decoding of saved batch 16 barcode
-boxes with the Zivid API on the frozen test split. It does not change the live pipeline's barcode detector or decoder.
-
 ---
 
 ## 5. Frame assembly ([parcel_pipeline.py](parcel_pipeline.py), `FrameAnalyzer.analyze`)
