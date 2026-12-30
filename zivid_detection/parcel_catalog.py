@@ -514,12 +514,10 @@ def aggregate_passage(observations, config=None):
 class ParcelCatalog:
     """Stores each package once; every new sighting is matched against all stored sightings."""
 
-    def __init__(self, config: CompareConfig | None = None, max_age_s: float | None = None,
-                 temporal: TemporalConfig | None = None):
+    def __init__(self, config: CompareConfig | None = None, temporal: TemporalConfig | None = None):
         self.config = config or CompareConfig()
         if temporal is not None:
             self.config = replace(self.config, timestamp_gate=False)
-        self.max_age_s = max_age_s  # None keeps everything
         self.parcels: list[StoredParcel] = []
         self._next_id = 1
         self.temporal = temporal
@@ -744,7 +742,6 @@ class ParcelCatalog:
                                              None if confidence is None else round(confidence, 3), reason, observation,
                                              breakdown))
             results.append((stored.id, confidence, reason))
-        self.remove_old_parcels()
         return results
 
     @staticmethod
@@ -752,25 +749,11 @@ class ParcelCatalog:
         top = sorted(details["features"].items(), key=lambda item: -item[1])[:4]
         return "matched on " + ", ".join(f"{name} {value:.2f}" for name, value in top)
 
-    def remove_old_parcels(self, now: datetime | None = None):
-        if self.max_age_s is None:
-            return []
-        stamps = [datetime.fromisoformat(s.timestamp) for p in self.parcels for s in p.sightings if s.timestamp]
-        now = now or (max(stamps) if stamps else None)
-        removed = []
-        for parcel in list(self.parcels):
-            last = max((datetime.fromisoformat(s.timestamp) for s in parcel.sightings if s.timestamp), default=None)
-            if now is not None and last is not None and (now - last).total_seconds() > self.max_age_s:
-                self.parcels.remove(parcel)
-                removed.append(parcel.id)
-                print(f"{parcel.id} removed from the catalog (not seen for {self.max_age_s:.0f} s)")
-        return removed
-
     # ---- persistence
     def save(self, path):
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        data = {"config": asdict(self.config), "max_age_s": self.max_age_s, "next_id": self._next_id,
+        data = {"config": asdict(self.config), "next_id": self._next_id,
                 "parcels": [p.to_dict() for p in self.parcels]}
         if self.temporal is not None:
             data["temporal"] = self.temporal.to_dict()
@@ -782,7 +765,7 @@ class ParcelCatalog:
         if data.get("temporal") is not None:
             raise ValueError("Temporal catalogs are replay outputs; replay ordered features into a fresh catalog "
                              "rather than extending without reconstructed passage state")
-        catalog = cls(config or _config_from_dict(data.get("config", {})), data.get("max_age_s"))
+        catalog = cls(config or _config_from_dict(data.get("config", {})))
         catalog._next_id = data.get("next_id", 1)
         for item in data["parcels"]:
             catalog.parcels.append(StoredParcel(item["id"], [Sighting(**s) for s in item["sightings"]]))
@@ -1053,8 +1036,7 @@ def _forwarded_arguments(args):
     return detector_arguments(args.detectors)
 
 
-def run_dataset(dataset, config: CompareConfig | None = None, max_age_s: float | None = None,
-                timings=False, workers=1, image_every=1, comparisons=True, extra=()):
+def run_dataset(dataset, config: CompareConfig | None = None, timings=False, workers=1, image_every=1, comparisons=True, extra=()):
     """Clean the dataset's result folder, analyse every frame into a fresh catalog and write run_info.json."""
     from parcel_pipeline import StageTimings, main as pipeline_main
 
@@ -1062,8 +1044,6 @@ def run_dataset(dataset, config: CompareConfig | None = None, max_age_s: float |
     if dataset.temporal is not None:
         if not np.isclose(np.linalg.norm(dataset.temporal.velocity_plane_mm_s), dataset.speed_mm_s, rtol=0.05):
             raise ValueError("Tracking calibration must agree with belt speed within 5%")
-        if max_age_s is not None:
-            raise ValueError("Passage tracking requires the full catalog. Omit --max-age.")
     out = dataset.output_dir
     clean_output_dir(out, dataset.results_root)
     started = datetime.now()
@@ -1082,7 +1062,7 @@ def run_dataset(dataset, config: CompareConfig | None = None, max_age_s: float |
     if code:
         raise RuntimeError(f"parcel_pipeline exited with code {code}")
 
-    catalog = ParcelCatalog(config or dataset.compare, max_age_s, temporal=dataset.temporal)
+    catalog = ParcelCatalog(config or dataset.compare, temporal=dataset.temporal)
     print("\nMatching against the catalog:")
     with measured.measure("catalog_matching"):
         frames = list(frames_from_features(results))
@@ -1126,13 +1106,12 @@ def run_dataset(dataset, config: CompareConfig | None = None, max_age_s: float |
     return info
 
 
-def run_datasets(datasets, config: CompareConfig | None = None, max_age_s: float | None = None,
-                 timings=False, workers=1, image_every=1, comparisons=True, extra=()):
+def run_datasets(datasets, config: CompareConfig | None = None, timings=False, workers=1, image_every=1, comparisons=True, extra=()):
     """Run datasets strictly one after another; a failure is reported and the next dataset still runs."""
     rows = []
     for dataset in datasets:
         try:
-            info = run_dataset(dataset, config, max_age_s, timings=timings, workers=workers, image_every=image_every,
+            info = run_dataset(dataset, config, timings=timings, workers=workers, image_every=image_every,
                                comparisons=comparisons, extra=extra)
             rows.append((dataset.name, info["frames"], info["packages"], info["barcodes"], "ok"))
         except Exception as error:
@@ -1199,7 +1178,6 @@ See README.md for workflows and PIPELINE_README.md for detection details.""",
                         help="Start a fresh catalog for --input/--features instead of extending an existing one")
     parser.add_argument("--threshold", type=float,
                         help=f"Match confidence threshold (default: {CompareConfig.match_threshold})")
-    parser.add_argument("--max-age", type=float, help="Forget packages not seen for this many seconds")
     parser.add_argument("--timings", action="store_true",
                         help="Save stage statistics (dataset run_info.json, otherwise timings.json in --output-dir)")
     parser.add_argument("--workers", type=int, default=1,
@@ -1222,8 +1200,8 @@ See README.md for workflows and PIPELINE_README.md for detection details.""",
         parser.error("--input requires --empty-conveyor (an empty-belt capture from the same camera placement)")
     if args.workers != 1 and (args.features or args.list_datasets):
         parser.error("--workers requires --input, --dataset or --all")
-    if args.preset and (not args.features or args.max_age is not None):
-        parser.error("--preset requires --features and a full catalog without --max-age")
+    if args.preset and not args.features:
+        parser.error("--preset requires --features")
     if args.catalog is None:
         args.catalog = args.output_dir / "parcel_catalog.json"
     return args
@@ -1266,14 +1244,14 @@ def main(argv=None):
         if args.threshold is not None:
             for dataset in unique:
                 dataset.compare.match_threshold = args.threshold
-        return run_datasets(unique, max_age_s=args.max_age, timings=args.timings, workers=args.workers,
+        return run_datasets(unique, timings=args.timings, workers=args.workers,
                             image_every=args.image_every, comparisons=not args.no_comparisons,
                             extra=_forwarded_arguments(args))
     from parcel_pipeline import StageTimings
 
     temporal = preset.temporal if preset else None
     if label_up_preset or (args.features and not args.preset and args.manifest == DEFAULT_MANIFEST
-                           and args.max_age is None and all(_label_up_features(path) for path in args.features)):
+                           and all(_label_up_features(path) for path in args.features)):
         temporal = LABEL_UP_TRACKING
         print(f"{LABEL_UP_NAME}: tracking by frame number and image centre")
     measured = StageTimings(args.timings)
@@ -1284,8 +1262,6 @@ def main(argv=None):
         print(f"Extending {args.catalog} ({len(catalog.parcels)} package(s))")
     else:
         catalog = ParcelCatalog(config, temporal=temporal)
-    if args.max_age is not None:
-        catalog.max_age_s = args.max_age
 
     def add(file, parcels):
         with measured.measure("catalog_matching"):

@@ -410,7 +410,7 @@ those records.
    flagged *ambiguous* if the second-best package scores within 0.05.
 4. **Not matched:** a new package `PKG-nnn`. The reason records the best candidate and why it lost.
 5. **Already catalogued:** a frame whose file is already in the catalog is skipped, so re-running never creates
-   duplicates. `--max-age` can drop packages not seen for N seconds.
+   duplicates.
 
 ---
 

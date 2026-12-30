@@ -67,7 +67,6 @@ python parcel_catalog.py --all --workers 2 --image-every 10 --no-comparisons --t
 | `--no-comparisons` | Skip `comparisons.csv` (millions of rows on FastSpeed). |
 | `--timings` | Add per-stage timing statistics to `run_info.json`. |
 | `--threshold X` | Override the catalog match threshold. |
-| `--max-age S` | Forget packages not seen for S seconds. |
 | `--manifest FILE` | Use another dataset list than `datasets.json`. |
 
 **Output per dataset:** `parcel_catalog.json`, `catalog_overview.jpg` (or `_01`, `_02`, … pages),
