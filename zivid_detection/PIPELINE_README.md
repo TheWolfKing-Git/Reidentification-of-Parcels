@@ -90,9 +90,10 @@ stopped parcels.
 The report's fixed timing window applies in the ordinary catalog. Calibrated passage replay replaces it with its
 own measured minimum lap. The latter requires measured minimum lap, maximum continuity gap,
 position tolerance and signed plane velocity. Only raw analysis in this calibrated experiment writes conveyor-plane positions for replay. Live-Flow runs at 200 mm/s with
-a lap of about 185-189 s (`min_lap_s` 170). The [root README](../README.md) contains the commands. Catalog size,
-temporal eligibility and synthetic tests cannot prove real-data identity
+a lap of about 185-189 s (`min_lap_s` 170). The [root README](../README.md) contains the commands. Catalog size and
+temporal eligibility cannot prove real-data identity
 correctness; overlap and missed detections may still fragment passages.
+
 ---
 
 ## 0. Datasets and runs
@@ -331,9 +332,8 @@ Labels with only text (or with an unreadable code) are found from the print inst
 
 ### 4.6 Optional YOLO detectors ([yolo_detector.py](yolo_detector.py))
 To compare the Zivid barcode API and the heuristics above with machine learning, each stage can use the
-YOLOv8s-OBB model trained in `../model_training` (classes `barcode`, `label`, `parcel`; rotated boxes in the 2D image;
-weights `batch16-best.pt`). The batch 16 and 24 checkpoints were retrained; batch 16 prediction confidence is now
-0.30 (previously 0.35), matching its validation-selected threshold. The optional detector uses the same 0.30 default.
+trained YOLOv8s-OBB model `../model_training/models/batch16-best.pt` (classes `barcode`, `label`, `parcel`; rotated
+boxes in the 2D image). Its default confidence of 0.30 is the threshold selected on the validation set.
 The model runs once per frame on the full-resolution BGR image (~20 ms on the GPU at 1280 px); the stages only select
 its boxes by class and confidence. The default stays the 3D + heuristic + API pipeline.
 

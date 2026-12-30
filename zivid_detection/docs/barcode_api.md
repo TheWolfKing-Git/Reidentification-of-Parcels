@@ -1,8 +1,8 @@
 ﻿# Zivid barcode API and license
 
 The project reads barcodes **only** with the Zivid SDK barcode API
-(`zivid.experimental.toolbox.barcode.BarcodeDetector`, wrapped in [barcode_scanner.py](../barcode_scanner.py)). The previous
-zxing-cpp / OpenCV decoder has been removed, and there is no fallback: a missing or expired license
+(`zivid.experimental.toolbox.barcode.BarcodeDetector`, wrapped in [barcode_scanner.py](../barcode_scanner.py)). There is
+no fallback decoder: a missing or expired license
 stops the program with a `BarcodeScannerError` and does not return "no barcodes".
 
 Zivid documentation:
