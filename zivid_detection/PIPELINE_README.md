@@ -87,8 +87,8 @@ receives the final passage decision and evidence (including the best-matching
 earlier passage), without changing input features. No maximum lap time rejects
 stopped parcels.
 
-The report's fixed timing window applies in the ordinary catalog. Calibrated passage replay replaces it with its
-own measured minimum lap. The latter requires measured minimum lap, maximum continuity gap,
+The report's fixed timing window (`CompareConfig.timestamp_gate`) is off by default, so the ordinary catalog
+does not use time. Calibrated passage replay uses its own measured minimum lap instead. The latter requires measured minimum lap, maximum continuity gap,
 position tolerance and signed plane velocity. Only raw analysis in this calibrated experiment writes conveyor-plane positions for replay. Live-Flow runs at 200 mm/s with
 a lap of about 185-189 s (`min_lap_s` 170). The [root README](../README.md) contains the commands. Catalog size and
 temporal eligibility cannot prove real-data identity
@@ -380,12 +380,13 @@ rescan (e.g. upscaled crops of `missed_by_sdk` boxes) would need an SDK that acc
 Each parcel in a frame is compared with **every sighting** of every package in the catalog. A package's score is its
 best sighting, because each sighting may show another side or turn. All settings are in `CompareConfig`.
 
-1. **Timestamp.** Reject a pair whose timestamps differ by more than 8 s and less than 100 s.
+1. **Timestamp (off by default).** With `timestamp_gate=True`, reject a pair whose timestamps differ by more than
+   8 s and less than 100 s.
 2. **Decoded barcodes.** A shared decoded value matches. If both sightings have decoded values and none is shared,
    reject the pair. Continue when a decoded value is missing on either side.
 3. **Universal features.** Compute symmetric relative deviations for volume and each of the three sorted
    dimensions (saved as `dimensions_mm`), and CIE76 distance for Lab. Convert each deviation to a Gaussian similarity and multiply the
-   similarities raised to their weights. Reject pairs below the universal threshold (0.50 by default).
+   similarities raised to their weights. Reject pairs below the universal threshold (0.30 by default).
 4. **Occasional features.** Pair labels and barcodes separately using Hungarian assignment. Both use their
    sorted sizes, relative angle and normalized placement. Labels also use colour. Apply the same weighted
    product to each pair. Try the layout at 0° and 180°, then use the higher mean similarity to close that
@@ -397,7 +398,7 @@ those records.
 
 ### Decision (`ParcelCatalog.add_frame`)
 1. **Score matrix:** frame parcels × catalog packages.
-2. **Assignment:** only scores ≥ 0.90 take part; a Hungarian assignment (`linear_sum_assignment`) gives each parcel at
+2. **Assignment:** only scores ≥ the match threshold (0.89 by default) take part; a Hungarian assignment (`linear_sum_assignment`) gives each parcel at
    most one package and each package at most one parcel per frame. Two parcels in one frame can never be the same
    package.
 
@@ -427,7 +428,7 @@ those records.
 ## Known limitations
 - **Merged parcels:** touching parcels become one shape and give an odd package with 1–2 sightings.
 - **Motion:** sticker size uses the four corner heights in the motion-aligned image. Size is unavailable if any corner has no valid depth.
-- **No tracking:** matching uses appearance only, so two identical-looking packages without a readable tracking number
-  can be confused.
+- **Appearance only outside passage tracking:** datasets without passage tracking match on appearance only, so two
+  identical-looking packages without a readable tracking number can be confused.
 - **Tuning:** thresholds are tuned for the current camera height and the native 2D resolution, and may need retuning
   if either changes.

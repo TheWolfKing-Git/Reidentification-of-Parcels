@@ -83,7 +83,8 @@ python parcel_catalog.py --dataset Live-Flow --parcel-detector yolo --label-dete
 ```
 
 Live-Flow uses the Test 12 thresholds and the calibrated tracker in `datasets.json`. The tracker
-follows measured conveyor-plane centres, and its minimum lap time replaces the fixed timestamp gate.
+follows measured conveyor-plane centres, and its minimum lap time (170 s) is the only time rule; the
+report's fixed timestamp gate is off by default.
 The whole ordered replay is tracked before IDs are assigned. Each completed passage is compared using
 its median physical and label measurements against all earlier passages, and the best passage score
 counts. Overlapping passages can never share an ID. Results go to
