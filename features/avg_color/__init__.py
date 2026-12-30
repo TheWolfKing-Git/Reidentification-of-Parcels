@@ -36,34 +36,3 @@ def average_lab(image, boundary, excluded=()):
     lab_image = _to_lab8(image)
     excluded_mask = _filled_mask(image.shape, map(sticker_contour, excluded))
     return measure(lab_image, contour(boundary), excluded_mask)['mean_lab']
-
-
-def average_colors(image, detections):
-    """Measure a BGR uint8 image using contours and sticker polygons in image pixels."""
-    lab_image = _to_lab8(image)
-    parcels = detections['parcels']
-    for parcel in parcels:
-        if 'contour_px' not in parcel:
-            raise ValueError("A parcel needs contour_px in the 2D image. "
-                             "YOLO box points alone are not a parcel contour.")
-
-    items = [item for parcel in parcels for item in parcel['items']]
-    items.extend(detections.get('unassigned', []))
-    barcode_regions = [sticker_contour(item['points']) for item in items if item['class'] == 'barcode']
-    label_regions = [sticker_contour(item['points']) for item in items if item['class'] == 'label']
-    barcode_mask = _filled_mask(image.shape, barcode_regions)
-    markings_mask = _filled_mask(image.shape, label_regions) | barcode_mask
-
-    def describe(category, item, boundary, excluded_mask):
-        return {'class': category, 'detection_index': item['detection_index'],
-                **measure(lab_image, boundary, excluded_mask)}
-
-    results = []
-    for parcel in parcels:
-        entry = describe('parcel', parcel, contour(parcel['contour_px']), markings_mask)
-        entry['labels'] = [
-            describe('label', label, sticker_contour(label['points']), barcode_mask)
-            for label in parcel['items'] if label['class'] == 'label'
-        ]
-        results.append(entry)
-    return results

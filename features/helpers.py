@@ -1,4 +1,4 @@
-"""Helpers used only by the legacy feature prototypes."""
+"""Shared helpers for the label colour, orientation and placement features."""
 
 import numpy as np
 

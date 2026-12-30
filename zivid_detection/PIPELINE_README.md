@@ -36,7 +36,7 @@ All commands and options are listed in the [root README](../README.md); this sec
 python parcel_catalog.py --list-datasets
 python parcel_catalog.py --dataset FastSpeed --workers 4 --image-every 6 --no-comparisons
 python parcel_catalog.py --all
-python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures1 --empty-conveyor ..\data\zivid\raw\Empty-Conveyor   # any folder
+python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures-Overlap --empty-conveyor ..\data\zivid\raw\Test-Captures-EmptyConveyor-RGB   # any folder
 ```
 
 Requires the Zivid SDK 2.19 Python package and a Zivid license with barcode detection

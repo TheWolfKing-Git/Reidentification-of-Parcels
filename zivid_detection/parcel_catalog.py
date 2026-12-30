@@ -1,4 +1,4 @@
-r"""Parcel storage and re-identification (the teammate's Parcel/ParcelManager draft, made concrete).
+r"""Parcel storage and re-identification.
 
 Every parcel seen in a frame (one ``ParcelObservation.to_dict()`` from parcel_pipeline.py) is compared with
 every parcel already in the catalog. If the best confidence reaches ``match_threshold`` it is the same
@@ -10,8 +10,8 @@ The three parcel dimensions are compared in descending order. Labels and barcode
 trying a 180 degree turn of the whole sticker layout and quarter turns for nearly square parcels.
 Stickers can only raise the confidence.
 
-    All saved captures:  python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures1 --empty-conveyor ..\data\zivid\raw\Empty-Conveyor
-    Re-use an analysis:  python parcel_catalog.py --features ..\data\zivid\results\Results\features.jsonl
+    All saved captures:  python parcel_catalog.py --input ..\data\zivid\raw\Test-Captures-Overlap --empty-conveyor ..\data\zivid\raw\Test-Captures-EmptyConveyor-RGB
+    Re-use an analysis:  python parcel_catalog.py --features ..\data\zivid\results\Results-Catalog\Overlap\features.jsonl --reset
 
 Outputs (in --output-dir): parcel_catalog.json (the storage), comparisons.csv (every sighting against every
 other one, per feature; skip it with --no-comparisons), catalog_overview.jpg (one row of crops per package, at
@@ -519,7 +519,7 @@ class ParcelCatalog:
         self.config = config or CompareConfig()
         if temporal is not None:
             self.config = replace(self.config, timestamp_gate=False)
-        self.max_age_s = max_age_s  # teammate's parcelMaxAge; None keeps everything
+        self.max_age_s = max_age_s  # None keeps everything
         self.parcels: list[StoredParcel] = []
         self._next_id = 1
         self.temporal = temporal
@@ -692,8 +692,6 @@ class ParcelCatalog:
 
     def add_frame(self, file, observations: list[dict]):
         """Add all parcels of one frame. Returns [(package id, confidence or None, reason)] per parcel."""
-        from scipy.optimize import linear_sum_assignment
-
         if self.temporal is not None:
             raise ValueError("Temporal matching is deferred; use replay_temporal with the complete ordered input")
 

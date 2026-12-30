@@ -45,11 +45,6 @@ Both modes retain all normal/debug outputs. Worker failures propagate; they are 
 Timing stages overlap/nest; their totals must not be added together. With workers, ``saved_frames_wall``
 measures elapsed processing time, while ``frame`` and stage samples describe individual worker tasks.
 Worker startup and parent-side writes are not included in worker ``frame`` samples.
-
-Measured on 15 representative FastSpeed frames, keeping all outputs: median serial frame time fell from
-7.18 to 4.76 s, end-to-end serial time from 107.7 to 73.7 s, and peak benchmark working set from 1.54 to
-0.95 GB. The two-worker CLI took 44.7 s. These are machine-specific measurements, not guaranteed rates;
-workers need additional memory. Detection results, images and catalog reports matched the baseline.
 """
 
 from __future__ import annotations
@@ -154,7 +149,6 @@ class FrameAnalysis:
     color_correction: dict | None = None  # motion correction info when --speed is used
     partial_parcels: list = field(default_factory=list)  # PartialParcel: cut off by the view edge, not catalogued
     detectors: dict | None = None  # methods/YOLO provenance when a YOLO detector option is used
-    yolo_detections: list = field(default_factory=list, repr=False)  # all YoloDetection boxes of the frame
 
     def to_dict(self):
         record = {
@@ -314,8 +308,7 @@ class FrameAnalyzer:
             observations.append(ParcelObservation(parcel, parcel_labels, timestamp, poses,
                                                   _image_bbox(parcel.contour, mapping)))
         return FrameAnalysis(observations, unassigned, timestamp, bgr, mapping,
-                             list(self.label_detector.candidates), color_info, partial_parcels, self._detector_record(),
-                             detections)
+                             list(self.label_detector.candidates), color_info, partial_parcels, self._detector_record())
 
     def _detector_record(self):
         """Methods, YOLO weights/thresholds, inference time and barcode counts; None for the default pipeline."""

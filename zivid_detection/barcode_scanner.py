@@ -6,7 +6,7 @@ no other decoder. Requirements:
   * Zivid SDK 2.19 (Python package ``zivid==2.19.*``). The barcode API is experimental and may change.
   * A Zivid license with barcode detection, installed for the user running the program at
     ``%LOCALAPPDATA%\\Zivid\\API\\License.yml`` (Windows) or ``~/.config/Zivid/API/License.yml`` (Linux).
-    See ``Zivid-Barcode-API+Licens/README.md``.
+    See ``docs/barcode_api.md``.
   * A live ``zivid.Application`` while the scanner is created and used.
   * A Zivid 2D frame (``zivid.Frame2D``, or a 2D+3D ``zivid.Frame`` that contains one). Image arrays and
     PNG files cannot be scanned.
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
-# SDK format names -> names used in this project's results (the zxing-cpp spelling used before the migration).
+# SDK format names -> names used in this project's results.
 FORMAT_NAMES = {
     "code128": "Code128",
     "code93": "Code93",
@@ -42,7 +42,7 @@ FORMAT_NAMES = {
 
 LICENSE_HINT = ("Check that the Zivid SDK 2.19 is installed, a zivid.Application is alive, and a Zivid license with "
                 "barcode detection is installed (Windows: %LOCALAPPDATA%\\Zivid\\API\\License.yml); see "
-                "Zivid-Barcode-API+Licens/README.md.")
+                "docs/barcode_api.md.")
 
 
 class BarcodeScannerError(RuntimeError):
@@ -61,7 +61,6 @@ class BarcodeObservation:
     box_px: tuple
     text: str | None = None
     format: str | None = None
-    decoded_box_px: tuple | None = None  # box reported by the linear decoder, if decoded
     # Unit (x, y) read direction in image pixels from the SDK, if decoded: (1, 0) = upright, (-1, 0) = upside down.
     direction: tuple | None = None
 
@@ -196,7 +195,7 @@ class BarcodeScanner:
             else:
                 observations.append(BarcodeObservation("1d", box, decoding.code(),
                                                        _format_name(decoding.code_format()),
-                                                       analysis_box(decoding.bounding_box()), _direction(decoding)))
+                                                       direction=_direction(decoding)))
         for result, box in matrix_results:
             observations.append(BarcodeObservation("2d", box, result.code(),
                                                    _format_name(result.code_format()), direction=_direction(result)))

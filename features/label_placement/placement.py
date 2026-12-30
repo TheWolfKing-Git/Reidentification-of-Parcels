@@ -4,60 +4,6 @@ import numpy as np
 from ..helpers import box_points
 
 
-def extract_placements(detections):
-    """Place labels and barcodes whose centre is inside exactly one parcel.
-
-    Each detection has a class, four pixel corners, and optional confidence.
-    Detection indices refer to the current image.
-    """
-    parcels = []
-    objects = []
-
-    # Store parcel boxes with their axes and collect the labels and barcodes.
-    for index, detection in enumerate(detections):
-        category = detection['class']
-        if category not in ('parcel', 'label', 'barcode'):
-            continue
-        points = box_points(detection['points'])
-        item = {'detection_index': index, 'class': category, 'points': points.tolist(),
-                'confidence': detection.get('confidence')}
-        if category == 'parcel':
-            item['items'] = []
-            parcels.append((item, parcel_frame(points)))
-        else:
-            objects.append((item, points))
-
-    # An object belongs to a parcel when its centre is inside that parcel alone.
-    unassigned = []
-    edge_tolerance = 1e-8
-    for item, corners in objects:
-        centre_px = corners.mean(axis=0)
-        matching_parcels = []
-        for parcel, frame in parcels:
-            centre_uv = _parcel_coordinates(centre_px, frame)
-            u, v = centre_uv
-            # A centre inside the box is between 0 and 1 on both axes.
-            u_inside = -edge_tolerance <= u <= 1 + edge_tolerance
-            v_inside = -edge_tolerance <= v <= 1 + edge_tolerance
-            if u_inside and v_inside:
-                matching_parcels.append((parcel, frame, centre_uv))
-
-        if len(matching_parcels) == 1:
-            parcel, frame, centre_uv = matching_parcels[0]
-            item['center_uv'] = centre_uv.tolist()
-            item['corners_uv'] = _parcel_coordinates(corners, frame).tolist()
-            parcel['items'].append(item)
-        else:
-            item['reason'] = 'overlapping_parcels' if matching_parcels else 'no_parcel'
-            item['candidate_parcel_indices'] = [
-                parcel['detection_index'] for parcel, _, _ in matching_parcels
-            ]
-            unassigned.append(item)
-
-    parcel_results = [parcel for parcel, _ in parcels]
-    return {'parcels': parcel_results, 'unassigned': unassigned}
-
-
 def parcel_frame(points):
     """Build the parcel's coordinate system from its long and short sides."""
     # Pair A, B, C, D with B, C, D, A to include the edge from D back to A.
@@ -105,17 +51,3 @@ def _parcel_coordinates(pixel_points, frame):
 
     # For example, 50 pixels along a 200-pixel side gives 0.25.
     return distance_from_corner / side_lengths
-
-
-def placements_from_yolo(result):
-    """Convert one Ultralytics OBB Results object to placement features."""
-    if result.obb is None:
-        raise ValueError('Expected an OBB result, not axis-aligned object detection.')
-    corners = result.obb.xyxyxyxy.cpu().tolist()
-    classes = result.obb.cls.cpu().tolist()
-    confidences = result.obb.conf.cpu().tolist()
-    detections = []
-    for points, class_id, confidence in zip(corners, classes, confidences):
-        detections.append({'class': result.names[int(class_id)], 'points': points,
-                           'confidence': confidence})
-    return extract_placements(detections)

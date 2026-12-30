@@ -249,7 +249,7 @@ class PixelMapping:
 # ------------------------------------------------------------------------------------- conveyor plane
 @dataclass
 class ConveyorPlane:
-    """Conveyor plane as rotation + centroid, same convention as the CalibratedFrame draft:
+    """Conveyor plane as rotation + centroid:
     ``plane_coords = (points - centroid) @ rotation.T``; the Z coordinate is the height above the belt
     (oriented so that points towards the camera are positive)."""
 

@@ -1,11 +1,5 @@
-import os
-
 import numpy as np
 import cv2
-zivid_bin = r"C:\Program Files\Zivid\bin"
-if os.path.exists(zivid_bin):
-    os.add_dll_directory(zivid_bin)
-import zivid
 from zivid.experimental.calibration import estimate_intrinsics
 
 #corners skulle gerne være en liste af 4 (x,y) tuples.
