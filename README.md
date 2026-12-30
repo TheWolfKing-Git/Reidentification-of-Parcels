@@ -185,13 +185,3 @@ python parcel_catalog.py --dataset Standstill --barcode-detector yolo-guided
 
 With a YOLO option, each `features.jsonl` record gets a `detectors` entry (methods, weights SHA-256,
 thresholds, inference time) and barcodes/labels get `yolo_confidence` / `guided_status`.
-
-## Data policy
-
-Datasets, recordings, annotations, generated results, report exports, license files and secrets are never
-committed; keep them under the ignored `data/` folder and share them separately. The published YOLO weights
-`model_training/models/batch16-best.pt` are the exception. Before pushing, check the staged files:
-
-```powershell
-git diff --cached --stat
-```
