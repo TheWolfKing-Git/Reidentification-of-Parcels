@@ -13,7 +13,7 @@ This page explains how to run it.
 | --- | --- |
 | [zivid_detection](zivid_detection/) | The cataloguer (`parcel_catalog.py`), frame analysis (`parcel_pipeline.py`), configs and datasets. |
 | [features](features/) | The report's preprocessing and feature implementations, used by `zivid_detection`. |
-| [model_training/models](model_training/models/) | The trained YOLOv8-OBB weights `batch16-best.pt`, used only by the optional YOLO detectors (section 4.1). |
+| [model_training/models](model_training/models/) | The trained YOLOv8-OBB weights `batch16-best.pt`
 | `data/` | Local only and ignored by Git: recordings, empty-belt captures, features and results. |
 
 ## Setup (Windows PowerShell)
