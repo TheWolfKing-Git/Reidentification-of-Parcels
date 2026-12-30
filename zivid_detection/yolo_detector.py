@@ -23,7 +23,7 @@ INSTALL_HINT = ("YOLO options need the optional packages: pip install -r require
 
 @dataclass(frozen=True)
 class YoloConfig:
-    """Inference settings; the defaults match ``model_training/configs/batch16.yaml``."""
+    """Inference settings; the defaults are the ones ``batch16-best.pt`` was trained and evaluated with."""
 
     weights: Path = DEFAULT_WEIGHTS
     confidence: float = 0.30

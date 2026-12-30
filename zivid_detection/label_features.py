@@ -224,7 +224,6 @@ class PixelMapping:
     """Maps point-cloud grid indices to 2D image pixels: image = cloud * stride + offset.
 
     Needed when 3D is sampled ``by2x2`` without upsampling while 2D uses ``Pixel: all`` (identity otherwise).
-    For a live camera use ``PixelMapping.from_zivid(zivid.experimental.calibration.pixel_mapping(camera, settings))``.
     """
 
     row_stride: float = 1.0
@@ -237,17 +236,6 @@ class PixelMapping:
         row_stride = image_shape[0] / cloud_shape[0]
         col_stride = image_shape[1] / cloud_shape[1]
         return cls(row_stride, col_stride, (row_stride - 1) / 2, (col_stride - 1) / 2)
-
-    @classmethod
-    def from_zivid(cls, mapping):
-        return cls(mapping.row_stride, mapping.col_stride, mapping.row_offset, mapping.col_offset)
-
-    def cloud_pixels_in_image(self, cloud_shape):
-        """Image (x, y) coordinates of every point-cloud grid cell, shape (H3, W3, 2)."""
-        rows = np.arange(cloud_shape[0]) * self.row_stride + self.row_offset
-        cols = np.arange(cloud_shape[1]) * self.col_stride + self.col_offset
-        grid_x, grid_y = np.meshgrid(cols, rows)
-        return np.dstack([grid_x, grid_y]).astype(np.float32)
 
     def mask_to_cloud(self, mask, cloud_shape):
         if (mask.shape[:2] == tuple(cloud_shape[:2]) and self.row_stride == self.col_stride == 1
@@ -287,13 +275,6 @@ class ConveyorPlane:
         rotation = camera_to_conveyor[:3, :3]
         belt_origin = np.linalg.solve(rotation, -camera_to_conveyor[:3, 3])
         return cls.from_normal(rotation[2], belt_origin)
-
-    @classmethod
-    def from_calibrated_frame(cls, calibrated_frame_class):
-        """Reuse the static calibration from the teammate's ``CalibratedFrame.calibrateDepth``
-        (its rotation maps the belt normal to +Z, so the normal is the last row)."""
-        rotation = np.asarray(calibrated_frame_class.rotationMatrix, dtype=np.float64)
-        return cls.from_normal(rotation[2], calibrated_frame_class.centroid)
 
     @classmethod
     def fit_empty_belt(cls, xyz, finite=None, inlier_mm=4.0, max_iterations=30, max_points=60000,

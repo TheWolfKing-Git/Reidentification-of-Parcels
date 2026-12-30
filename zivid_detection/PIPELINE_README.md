@@ -11,7 +11,7 @@ re-identifies the same package across frames.
 
 Supporting modules: [parcel_features.py](parcel_features.py) (segmentation and measurement),
 [label_features.py](label_features.py) (labels, belt plane, 2D↔3D mapping), [barcode_scanner.py](barcode_scanner.py)
-(Zivid barcode API), [conveyor_color.py](conveyor_color.py) (moving-belt colour correction) and the optional
+(Zivid barcode API) and the optional
 [yolo_detector.py](yolo_detector.py) (trained YOLO model, section 4.6). The report's feature implementations in
 [../features](../features/) are wrapped by [report_features.py](report_features.py) and
 [report_preprocessing.py](report_preprocessing.py).

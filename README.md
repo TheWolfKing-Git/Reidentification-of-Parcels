@@ -14,7 +14,7 @@ This page explains how to run it. How detection and matching work is described i
 | --- | --- |
 | [zivid_detection](zivid_detection/) | The cataloguer (`parcel_catalog.py`), frame analysis (`parcel_pipeline.py`), configs and datasets. |
 | [features](features/) | The report's preprocessing and feature implementations, used by `zivid_detection`. |
-| [model_training](model_training/README.md) | YOLO OBB training and the published weights used by the optional YOLO detectors. |
+| [model_training/models](model_training/models/) | The trained YOLOv8-OBB weights `batch16-best.pt`, used only by the optional YOLO detectors (section 4.1). |
 | `data/` | Local only and ignored by Git: recordings, empty-belt captures, features and results. |
 
 ## Setup (Windows PowerShell)
@@ -190,10 +190,8 @@ thresholds, inference time) and barcodes/labels get `yolo_confidence` / `guided_
 
 Datasets, recordings, annotations, generated results, report exports, license files and secrets are never
 committed; keep them under the ignored `data/` folder and share them separately. The published YOLO weights
-in `model_training/models/` are the exception. Notebooks are committed without saved outputs. Before pushing,
-check the staged files:
+`model_training/models/batch16-best.pt` are the exception. Before pushing, check the staged files:
 
 ```powershell
-python model_training\scripts\check_repository.py
 git diff --cached --stat
 ```

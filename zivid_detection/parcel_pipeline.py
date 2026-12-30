@@ -28,7 +28,7 @@ Arguments:
                               Exported catalog reports are written in the catalog's parent folder.
     --reset-catalog           Start the --catalog empty rather than extending an existing catalog.
     --speed MM_PER_S          Conveyor speed for moving-belt color correction (default 0 = off). Parcel colors
-                              are resampled where each point was when the 2D image was taken (conveyor_color.py).
+                              are resampled where each point was when the 2D image was taken (report_preprocessing.py).
                               Label/barcode mm geometry is not corrected for the motion.
     --conveyor-transform PATH Camera-to-conveyor transform .yml (Zivid Studio); required with a non-zero --speed.
     --track-positions         Include measured parcel centres in conveyor-plane millimetres (passage tracking).
@@ -38,7 +38,7 @@ Arguments:
     --parcel-detector/--label-detector/--barcode-detector
                               Optional YOLO detectors (yolo_detector.py); see --help.
 
-The serial path shares frame-wide colour/height maps and uses bounded colour-resampling chunks without
+The serial path shares frame-wide colour/height maps without
 reducing resolution or changing detection thresholds. Workers receive only file paths and return feature
 records plus encoded images, not full clouds/masks; submitted work is bounded by the worker count.
 Both modes retain all normal/debug outputs. Worker failures propagate; they are not skipped.
@@ -616,14 +616,12 @@ def zdf_paths(inputs):
 def make_analyzer(empty_conveyor: Path, color_correction: tuple | None = None,
                   detectors: DetectorOptions | None = None):
     """``color_correction`` is (speed mm/s, transform .yml path); needs a zivid.Application to load the .yml."""
-    if color_correction is not None:
-        from conveyor_color import load_transform
-
-        speed, transform = color_correction
-        color_correction = (speed, load_transform(transform))
-        print(f"Studio conveyor calibration from {transform} at {speed:g} mm/s", flush=True)
     import zivid
 
+    if color_correction is not None:
+        speed, transform = color_correction
+        color_correction = (speed, np.array(zivid.Matrix4x4(str(transform))))
+        print(f"Studio conveyor calibration from {transform} at {speed:g} mm/s", flush=True)
     with zivid.Frame(empty_conveyor) as empty_frame:
         analyzer = FrameAnalyzer.from_empty_conveyor(empty_frame, color_correction=color_correction,
                                                      detectors=detectors)

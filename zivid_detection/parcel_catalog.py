@@ -525,7 +525,6 @@ class ParcelCatalog:
         self.temporal = temporal
         self.passage_tracker = PassageTracker(temporal) if temporal is not None else None
         self.passage_packages = {}
-        self.last_temporal_exclusions = []
 
     @property
     def files(self):
@@ -703,7 +702,6 @@ class ParcelCatalog:
             results = [(p.id, None, "already in catalog") for p in self.parcels for s in p.sightings
                        if _same_file_key(s.file) == _same_file_key(file)]
             return results
-        self.last_temporal_exclusions = []
         scores = np.zeros((len(observations), len(self.parcels)))
         details = {}
         for i, observation in enumerate(observations):
@@ -822,10 +820,6 @@ class ParcelCatalog:
                     "rule": details["rule"] or "",
                     **{name: details["features"].get(name, "") for name in names},
                 }
-
-    def comparison_rows(self):
-        """Every sighting pair as a list, for callers that need materialised rows."""
-        return list(self.iter_comparison_rows())
 
     def write_comparisons(self, path):
         rows = self.iter_comparison_rows()

@@ -67,32 +67,3 @@ def average_colors(image, detections):
         ]
         results.append(entry)
     return results
-
-
-def average_from_zivid(analysis):
-    """Measure a Zivid FrameAnalysis using its original 2D view."""
-    mapping = analysis.mapping
-    scale = [mapping.col_stride, mapping.row_stride]
-    offset = [mapping.col_offset, mapping.row_offset]
-
-    def sticker_items(labels, first_label_index):
-        items = []
-        for index, label in enumerate(labels, start=first_label_index):
-            # Only actual label regions contribute a paper colour.
-            if label.boundary != 'barcode_only':
-                items.append({'class': 'label', 'points': label.corners_px, 'detection_index': index})
-            items.extend({'class': 'barcode', 'points': barcode.corners_px} for barcode in label.barcodes)
-        return items
-
-    parcels = []
-    label_index = 0
-    for index, observation in enumerate(analysis.parcels):
-        points = observation.parcel.contour.reshape(-1, 2)
-        parcels.append({
-            'contour_px': points * scale + offset,
-            'detection_index': index,
-            'items': sticker_items(observation.labels, label_index),
-        })
-        label_index += len(observation.labels)
-    detections = {'parcels': parcels, 'unassigned': sticker_items(analysis.unassigned_labels, label_index)}
-    return average_colors(analysis.bgr, detections)

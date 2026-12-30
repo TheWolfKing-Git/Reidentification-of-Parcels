@@ -74,7 +74,12 @@ AI_README.md
 
 # Not part of the hand-in: unit tests, test-only requirements, the standalone ZXing evaluation and editor config.
 /zivid_detection/unit_test/
-/model_training/unit_test/
 /zxing_decode/
 /zivid_detection/requirements-dev.txt
 /.github/
+
+# Not part of the hand-in: unused colour-correction module, and YOLO training code, docs and other weights.
+# Only the weights used by yolo_detector.py stay tracked.
+/zivid_detection/conveyor_color.py
+/model_training/*
+!/model_training/models/

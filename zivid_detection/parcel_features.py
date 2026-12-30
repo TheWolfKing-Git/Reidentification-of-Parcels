@@ -46,9 +46,6 @@ class Parcel:
             return self.contour.reshape(-1, 2).mean(axis=0)
         return np.array([moments["m10"] / moments["m00"], moments["m01"] / moments["m00"]])
 
-    def contains_cloud_pixel(self, row, column):
-        return 0 <= row < self.mask.shape[0] and 0 <= column < self.mask.shape[1] and bool(self.mask[row, column])
-
     def to_dict(self):
         def r(value):
             return None if value is None else round(float(value), 1)
@@ -90,17 +87,6 @@ def _field_of_view(height_map, config: ParcelConfig):
     size = 2 * config.fov_margin_px + 1
     edge = cv2.dilate((~inside).astype(np.uint8), np.ones((size, size), np.uint8)).astype(bool)
     return edge, (top, bottom, left, right)
-
-
-def field_of_view_edge(height_map, config: ParcelConfig | None = None):
-    """Bool mask of pixels within ``fov_margin_px`` of the camera's field-of-view edge or the image border.
-
-    The camera returns no points in a band around the image (wider on some sides, it varies with the
-    scene), so a parcel cut off by that band does not touch the image border. The field of view is taken
-    per column (top/bottom) and per row (left/right) from the valid points: holes and shadows *inside* the
-    view do not count as its edge, and a median over ``fov_smooth_px`` ignores stray points in the band.
-    """
-    return _field_of_view(height_map, config or ParcelConfig())[0]
 
 
 def clipped_sides(contour, edge_mask, margin_px, profiles):

@@ -1,4 +1,4 @@
-# Optional: YOLO detectors (--parcel-detector/--label-detector/--barcode-detector yolo) and report panels.
+# Optional: YOLO detectors (--parcel-detector/--label-detector/--barcode-detector yolo).
 # Install on top of requirements.txt, then Ultralytics WITHOUT its dependencies (it would pull
 # opencv-python, which clashes with opencv-contrib-python):
 #   pip install -r requirements-yolo.txt

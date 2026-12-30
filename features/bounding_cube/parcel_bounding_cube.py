@@ -1,15 +1,7 @@
-from math import dist
-import sys
 import os
-import glob
-import re
-from matplotlib import pyplot as plt
-from pathlib import Path
 
-import random as rd
 import numpy as np
 import cv2
-from scipy.spatial.transform import Rotation
 zivid_bin = r"C:\Program Files\Zivid\bin"
 if os.path.exists(zivid_bin):
     os.add_dll_directory(zivid_bin)

@@ -1,0 +1,4 @@
+# Only the weights used by zivid_detection/yolo_detector.py are part of the hand-in.
+*
+!.gitignore
+!batch16-best.pt

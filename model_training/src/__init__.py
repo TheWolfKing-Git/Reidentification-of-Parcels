@@ -1,1 +1,0 @@
-"""Bachelor machine-vision application."""
